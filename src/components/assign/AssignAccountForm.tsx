@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { useAccountsContext } from '../../context/AccountsContext';
 import { useToast } from '../../context/ToastContext';
-import { decryptAccountCredentialField } from '../../services/credentialService';
 import {
   AccountSlotType,
   GamingAccountWithMeta,
@@ -575,17 +574,13 @@ export function AssignAccountForm({
               <MaskedField
                 label="Password"
                 resetKey={matchedAccount.id}
-                onFetchSecret={() =>
-                  decryptAccountCredentialField(matchedAccount.id, 'password')
-                }
+                value={matchedAccount.password}
               />
               <MaskedField
                 label="Backup Codes"
                 resetKey={matchedAccount.id}
                 isBackupCodes
-                onFetchSecret={() =>
-                  decryptAccountCredentialField(matchedAccount.id, 'backup_codes')
-                }
+                value={matchedAccount.backup_codes}
               />
             </div>
 

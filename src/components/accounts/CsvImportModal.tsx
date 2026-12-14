@@ -300,7 +300,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
             <p className="mt-1 text-xs text-slate-400">
               Game name is detected automatically from the CSV filename (e.g.{' '}
               <span className="font-mono text-slate-300">FC27.csv</span> →{' '}
-              <span className="text-slate-200">FC27</span>) and encrypted server-side before saving to Supabase.
+              <span className="text-slate-200">FC27</span>) and saved directly to Supabase.
             </p>
           </div>
           <button
@@ -854,7 +854,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Lock className="h-3.5 w-3.5 text-emerald-400" />
             <span>
-              Credentials encrypted server-side; never logged or saved in browser storage.
+              Credentials are sent directly to Supabase; never logged or saved in browser storage.
             </span>
           </div>
 

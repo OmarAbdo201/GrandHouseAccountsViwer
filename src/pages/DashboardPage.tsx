@@ -110,7 +110,7 @@ export function DashboardPage() {
     showToast({
       variant: 'success',
       title: 'Account created',
-      description: `${created.email} encrypted and saved.`,
+      description: `${created.email} saved to inventory.`,
     });
   }
 

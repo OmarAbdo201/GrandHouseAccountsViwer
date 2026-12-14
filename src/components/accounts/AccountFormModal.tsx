@@ -129,7 +129,7 @@ export function AccountFormModal({
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               {mode === 'create'
-                ? 'Credentials are encrypted server-side via AES-256-GCM before storage.'
+                ? 'Credentials are stored in Supabase and only visible to admins.'
                 : `Updating ${gameName} account · Leave password or backup codes blank to keep existing secrets.`}
             </p>
           </div>
@@ -200,7 +200,7 @@ export function AccountFormModal({
                 placeholder={
                   mode === 'create'
                     ? 'Enter PSN password'
-                    : 'Leave blank to preserve existing encrypted password'
+                    : 'Leave blank to preserve existing password'
                 }
                 autoComplete="new-password"
                 className="w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] py-2.5 pl-3.5 pr-10 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
@@ -230,7 +230,7 @@ export function AccountFormModal({
               placeholder={
                 mode === 'create'
                   ? 'e.g. CODE-1001; CODE-1002; CODE-1003'
-                  : 'Leave blank to preserve existing encrypted backup codes'
+                  : 'Leave blank to preserve existing backup codes'
               }
               className="mt-1.5 w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] px-3.5 py-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               required={mode === 'create'}

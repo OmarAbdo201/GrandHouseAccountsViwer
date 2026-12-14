@@ -27,10 +27,9 @@ export interface GamingAccount extends AccountSlots {
   id: string;
   gameId: string;
   email: string;
-  /** Masked placeholder in UI unless explicitly decrypted on server for authorized admin reveal */
+  /** Plaintext credential, masked in the UI until explicitly revealed */
   password: string;
   backup_codes: string;
-  hasEncryptedCredentials: boolean;
   createdAt: string;
   updatedAt: string;
 }

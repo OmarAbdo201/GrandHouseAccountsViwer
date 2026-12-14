@@ -12,7 +12,7 @@ export const isSupabaseConfigured = Boolean(
 /**
  * Browser-safe Supabase client using public anon key.
  * All database access is governed by PostgreSQL Row Level Security (RLS).
- * Sensitive credential encryption/decryption happens strictly server-side.
+ * Admin-only access is enforced by RLS and is_admin() checks in RPCs.
  */
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {

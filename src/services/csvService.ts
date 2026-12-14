@@ -19,14 +19,7 @@ export interface CsvImportProgress {
   totalBatches: number;
 }
 
-interface EdgeBatchResponse {
-  game?: {
-    id: string;
-    name: string;
-    slug: string;
-    created_at: string;
-    created: boolean;
-  } | null;
+interface RpcBatchResponse {
   imported_count: number;
   updated_count: number;
   skipped_count: number;
@@ -62,7 +55,7 @@ interface EdgeBatchResponse {
 }
 
 function mapConflict(
-  c: EdgeBatchResponse['slot_conflicts'][number]
+  c: RpcBatchResponse['slot_conflicts'][number]
 ): CsvSlotConflict {
   return {
     rowNumber: c.row_number,
@@ -161,17 +154,12 @@ export async function runBulkCsvImportSupabase(params: {
       },
     }));
 
-    const { data, error } = await supabase.functions.invoke<EdgeBatchResponse>(
-      'csv-bulk-import',
-      {
-        body: {
-          gameId: resolved.game.id,
-          duplicatePolicy: conflictPolicy,
-          allowSlotOverwrite,
-          rows: payloadRows,
-        },
-      }
-    );
+    const { data, error } = await supabase.rpc('bulk_import_gaming_accounts', {
+      p_game_id: resolved.game.id,
+      p_duplicate_policy: conflictPolicy,
+      p_allow_slot_overwrite: allowSlotOverwrite,
+      p_rows: payloadRows,
+    }) as { data: RpcBatchResponse | null; error: { message: string } | null };
 
     if (error || !data) {
       throw new Error(error?.message || `Batch ${batchIndex} failed during import.`);

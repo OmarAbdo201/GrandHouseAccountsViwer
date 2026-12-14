@@ -2,7 +2,6 @@ import React from 'react';
 import { Copy, Pencil, Trash2, UserPlus, X } from 'lucide-react';
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
 import { useToast } from '../../context/ToastContext';
-import { decryptAccountCredentialField } from '../../services/credentialService';
 import {
   AccountSlotType,
   GamingAccountWithMeta,
@@ -112,18 +111,14 @@ export function AccountDrawer({
             <MaskedField
               label="Password"
               resetKey={account.id}
-              onFetchSecret={() =>
-                decryptAccountCredentialField(account.id, 'password')
-              }
+              value={account.password}
             />
 
             <MaskedField
               label="Backup Codes"
               resetKey={account.id}
               isBackupCodes
-              onFetchSecret={() =>
-                decryptAccountCredentialField(account.id, 'backup_codes')
-              }
+              value={account.backup_codes}
             />
           </section>
 

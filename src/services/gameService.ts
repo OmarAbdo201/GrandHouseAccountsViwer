@@ -29,6 +29,8 @@ interface SupabaseAccountRow {
   id: string;
   game_id: string;
   email: string;
+  password: string;
+  backup_codes: string;
   created_at: string;
   updated_at: string;
   assignments: SupabaseAssignmentRow[] | null;
@@ -175,6 +177,8 @@ export async function fetchAccountsByGame(
       id,
       game_id,
       email,
+      password,
+      backup_codes,
       created_at,
       updated_at,
       assignments (
@@ -200,9 +204,8 @@ export async function fetchAccountsByGame(
       id: row.id,
       gameId: row.game_id,
       email: row.email,
-      password: '••••••••••••',
-      backup_codes: '••••••••••••',
-      hasEncryptedCredentials: true,
+      password: row.password,
+      backup_codes: row.backup_codes,
       ps5_primary_account_name: '',
       ps5_secondary_account_name: '',
       ps5_offline_account_name: '',

@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Eye, Pencil, Trash2, UserPlus } 
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
 import { useToast } from '../../context/ToastContext';
 import { AccountSortField, SortDirection } from '../../hooks/useAccountsQuery';
-import { decryptAccountCredentialField } from '../../services/credentialService';
 import {
   AccountAvailabilityStatus,
   AccountSlotType,
@@ -169,9 +168,7 @@ export function AccountsTable({
                     label="Password"
                     resetKey={account.id}
                     compact
-                    onFetchSecret={() =>
-                      decryptAccountCredentialField(account.id, 'password')
-                    }
+                    value={account.password}
                   />
                 </td>
 
@@ -181,9 +178,7 @@ export function AccountsTable({
                     label="Backup Codes"
                     resetKey={account.id}
                     compact
-                    onFetchSecret={() =>
-                      decryptAccountCredentialField(account.id, 'backup_codes')
-                    }
+                    value={account.backup_codes}
                   />
                 </td>
 

@@ -20,7 +20,6 @@ import {
   validateCustomerName,
   validateEgyptianPhoneNumber,
 } from '../utils/validators';
-import { encryptAccountCredentials } from './credentialService';
 
 export interface UpdateAccountInput {
   email: string;
@@ -73,20 +72,12 @@ export async function createAccountRecord(
 
   const client = assertSupabaseReady();
   const cleanEmail = input.email.trim().toLowerCase();
-  const encrypted = await encryptAccountCredentials({
-    password: input.password,
-    backup_codes: input.backup_codes,
-  });
-
-  if (!encrypted.password_encrypted || !encrypted.backup_codes_encrypted) {
-    throw new Error('Failed to encrypt account credentials.');
-  }
 
   const { data, error } = await client.rpc('create_gaming_account', {
     p_game_id: input.gameId,
     p_email: cleanEmail,
-    p_password_encrypted: encrypted.password_encrypted,
-    p_backup_codes_encrypted: encrypted.backup_codes_encrypted,
+    p_password: input.password,
+    p_backup_codes: input.backup_codes,
   });
 
   if (error) {
@@ -105,9 +96,8 @@ export async function createAccountRecord(
     id: row.id,
     gameId: row.game_id,
     email: row.email,
-    password: '••••••••••••',
-    backup_codes: '••••••••••••',
-    hasEncryptedCredentials: true,
+    password: input.password,
+    backup_codes: input.backup_codes,
     ps5_primary_account_name: '',
     ps5_secondary_account_name: '',
     ps5_offline_account_name: '',
@@ -140,19 +130,11 @@ export async function updateAccountRecord(
     input.backup_codes && input.backup_codes.trim().length > 0
   );
 
-  const encrypted =
-    hasPasswordChange || hasBackupChange
-      ? await encryptAccountCredentials({
-          password: hasPasswordChange ? input.password : undefined,
-          backup_codes: hasBackupChange ? input.backup_codes : undefined,
-        })
-      : { password_encrypted: null, backup_codes_encrypted: null };
-
   const { data, error } = await client.rpc('update_gaming_account', {
     p_account_id: accountId,
     p_email: cleanEmail,
-    p_password_encrypted: encrypted.password_encrypted,
-    p_backup_codes_encrypted: encrypted.backup_codes_encrypted,
+    p_password: hasPasswordChange ? input.password : null,
+    p_backup_codes: hasBackupChange ? input.backup_codes : null,
   });
 
   if (error) {
@@ -230,6 +212,8 @@ export async function findFirstAvailableAccountForSlot(
       id: string;
       game_id: string;
       email: string;
+      password: string;
+      backup_codes: string;
       occupied_slots_count: number;
       created_at: string;
       updated_at: string;
@@ -250,9 +234,8 @@ export async function findFirstAvailableAccountForSlot(
     id: rpcPayload.account.id,
     gameId: rpcPayload.account.game_id,
     email: rpcPayload.account.email,
-    password: '••••••••••••',
-    backup_codes: '••••••••••••',
-    hasEncryptedCredentials: true,
+    password: rpcPayload.account.password,
+    backup_codes: rpcPayload.account.backup_codes,
     ps5_primary_account_name: '',
     ps5_secondary_account_name: '',
     ps5_offline_account_name: '',

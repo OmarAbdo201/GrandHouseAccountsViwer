@@ -37,14 +37,12 @@ export function SettingsPage() {
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Latest Migration</span>
               <span className="font-mono text-slate-200">
-                supabase/migrations/005_auto_game_csv_import.sql
+                supabase/migrations/007_remove_credential_encryption.sql
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Edge Functions</span>
-              <span className="font-mono text-slate-200">
-                credentials-crypto · csv-bulk-import
-              </span>
+              <span className="font-mono text-slate-200">None — direct Supabase RPC</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Active Games Loaded</span>
@@ -56,12 +54,12 @@ export function SettingsPage() {
         <div className="rounded-xl border border-[#222834] bg-[#11141A] p-5">
           <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-100">
             <Lock className="h-4 w-4 text-sky-400" />
-            <span>Credential Protection Architecture</span>
+            <span>Credential Access Architecture</span>
           </div>
           <ul className="mt-3 space-y-2.5 text-sm text-slate-400">
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              <span>AES-256-GCM encryption runs exclusively inside server-side Edge Functions.</span>
+              <span>Credentials are stored in PostgreSQL and accessible only to authenticated admins.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />

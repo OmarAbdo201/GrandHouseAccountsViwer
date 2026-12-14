@@ -103,7 +103,7 @@ export function ManageAccountsPage() {
     showToast({
       variant: 'success',
       title: 'Account created',
-      description: `${created.email} encrypted and added to inventory.`,
+      description: `${created.email} added to inventory.`,
     });
   }
 
