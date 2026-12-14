@@ -1,14 +1,34 @@
-import React, { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Database, Search } from 'lucide-react';
-import { ACCOUNT_SLOTS } from '../config/slots.config';
-import { useAccountsContext } from '../context/AccountsContext';
-import { useAccountStats } from '../hooks/useAccountStats';
-import { StatCard } from '../components/common/StatCard';
+import { AccountDrawer } from '../components/accounts/AccountDrawer';
+import { AccountsTable } from '../components/accounts/AccountsTable';
 import { EmptyState } from '../components/common/EmptyState';
+import { Pagination } from '../components/common/Pagination';
+import { StatCard } from '../components/common/StatCard';
 import { GameSelector } from '../components/games/GameSelector';
+import { useAccountsContext } from '../context/AccountsContext';
+import { useAccountsQuery } from '../hooks/useAccountsQuery';
+import { useAccountStats } from '../hooks/useAccountStats';
+import {
+  AccountAvailabilityStatus,
+  AccountSlotType,
+  GamingAccountWithMeta,
+  PlayStationPlatform,
+} from '../types';
+
+const AVAILABILITY_FILTERS: Array<{
+  value: AccountAvailabilityStatus | 'all';
+  label: string;
+}> = [
+  { value: 'all', label: 'All' },
+  { value: 'available', label: 'Available' },
+  { value: 'partial', label: 'Partial' },
+  { value: 'full', label: 'Full' },
+];
 
 export function DashboardPage() {
+  const navigate = useNavigate();
   const {
     games,
     activeGameId,
@@ -24,25 +44,49 @@ export function DashboardPage() {
     addGame,
   } = useAccountsContext();
 
+  const [availabilityFilter, setAvailabilityFilter] = useState<
+    AccountAvailabilityStatus | 'all'
+  >('all');
+  const [selectedAccount, setSelectedAccount] = useState<GamingAccountWithMeta | null>(null);
+
   const stats = useAccountStats(accounts);
-
-  const filteredAccounts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return accounts;
-
-    return accounts.filter((account) => {
-      if (account.email.toLowerCase().includes(q)) return true;
-      return ACCOUNT_SLOTS.some((slot) => account[slot.key].toLowerCase().includes(q));
-    });
-  }, [accounts, searchQuery]);
+  const {
+    filteredTotal,
+    paginatedAccounts,
+    sortField,
+    sortDirection,
+    toggleSort,
+    page,
+    pageSize,
+    setPage,
+    setPageSize,
+  } = useAccountsQuery({
+    accounts,
+    searchQuery,
+    availabilityFilter,
+  });
 
   async function handleAddGame(name: string) {
     await addGame({ name });
   }
 
+  function handleAssignSlot(
+    account: GamingAccountWithMeta,
+    platform?: PlayStationPlatform,
+    accountType?: AccountSlotType
+  ) {
+    const params = new URLSearchParams({
+      gameId: account.gameId,
+      accountId: account.id,
+    });
+    if (platform) params.set('platform', platform);
+    if (accountType) params.set('type', accountType);
+    setSelectedAccount(null);
+    navigate(`/assign?${params.toString()}`);
+  }
+
   return (
     <div className="space-y-6">
-      {/* Supabase Configuration Notice (shown only when env vars are not yet set) */}
       {!isSupabaseReady ? (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-sm">
           <div className="flex items-center gap-3 text-slate-300">
@@ -113,30 +157,53 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {/* Error State */}
       {error ? (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {error}
         </div>
       ) : null}
 
-      {/* Phase 2 Scoped Inventory Preview */}
+      {/* Phase 3 Full 6-Slot Accounts Table */}
       <section className="rounded-xl border border-[#222834] bg-[#11141A]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2530] px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2530] px-5 py-4">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              {activeGame ? `${activeGame.name} Inventory Overview` : 'Account Inventory'}
+              {activeGame ? `${activeGame.name} Accounts` : 'Account Inventory'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Showing {filteredAccounts.length} of {accounts.length} accounts · Credentials remain masked by default
+              Showing {filteredTotal} of {accounts.length} accounts · Credentials auto-hide after 15 seconds
             </p>
           </div>
-          <Link
-            to="/accounts"
-            className="rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1C222D] whitespace-nowrap"
-          >
-            Manage Accounts
-          </Link>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Availability Filter Segmented Control */}
+            <div className="flex items-center gap-1 rounded-lg border border-[#222834] bg-[#0B0E13] p-1">
+              {AVAILABILITY_FILTERS.map((opt) => {
+                const active = availabilityFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setAvailabilityFilter(opt.value)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#1A202B] text-slate-100'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <Link
+              to="/accounts"
+              className="rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1C222D] whitespace-nowrap"
+            >
+              Manage Accounts
+            </Link>
+          </div>
         </div>
 
         {isLoadingAccounts ? (
@@ -145,89 +212,61 @@ export function DashboardPage() {
               <div key={n} className="h-12 animate-pulse rounded-lg bg-[#161A22]" />
             ))}
           </div>
-        ) : filteredAccounts.length === 0 ? (
+        ) : paginatedAccounts.length === 0 ? (
           <div className="p-6">
             <EmptyState
               icon={Database}
-              title={searchQuery ? 'No matching accounts' : 'No accounts in this game sheet'}
+              title={
+                searchQuery || availabilityFilter !== 'all'
+                  ? 'No matching accounts'
+                  : 'No accounts in this game sheet'
+              }
               description={
-                searchQuery
-                  ? `No accounts or assigned customers matched "${searchQuery}" in ${activeGame?.name ?? 'this game'}.`
+                searchQuery || availabilityFilter !== 'all'
+                  ? `No accounts matched your current search or filter in ${activeGame?.name ?? 'this game'}.`
                   : `Add your first PlayStation account or import a 9-column CSV file for ${activeGame?.name ?? 'this game'}.`
               }
-              actionLabel={searchQuery ? 'Clear Search' : undefined}
-              onAction={searchQuery ? () => setSearchQuery('') : undefined}
+              actionLabel={
+                searchQuery || availabilityFilter !== 'all' ? 'Reset Filters' : undefined
+              }
+              onAction={
+                searchQuery || availabilityFilter !== 'all'
+                  ? () => {
+                      setSearchQuery('');
+                      setAvailabilityFilter('all');
+                    }
+                  : undefined
+              }
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#1F2530] text-xs font-medium text-slate-400">
-                  <th className="px-5 py-3">Account Email</th>
-                  <th className="px-4 py-3">Credentials</th>
-                  <th className="px-4 py-3">PS5 Slots</th>
-                  <th className="px-4 py-3">PS4 Slots</th>
-                  <th className="px-4 py-3 text-right">Occupancy</th>
-                  <th className="px-5 py-3 text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1A202B]">
-                {filteredAccounts.map((acc) => {
-                  const ps5Occupied = [
-                    acc.ps5_primary_account_name,
-                    acc.ps5_secondary_account_name,
-                    acc.ps5_offline_account_name,
-                  ].filter((v) => v.trim().length > 0).length;
+          <>
+            <AccountsTable
+              accounts={paginatedAccounts}
+              sortField={sortField}
+              sortDirection={sortDirection}
+              onSort={toggleSort}
+              onViewAccount={setSelectedAccount}
+              onAssignSlot={handleAssignSlot}
+            />
 
-                  const ps4Occupied = [
-                    acc.ps4_primary_account_name,
-                    acc.ps4_secondary_account_name,
-                    acc.ps4_offline_account_name,
-                  ].filter((v) => v.trim().length > 0).length;
-
-                  const statusLabel =
-                    acc.availabilityStatus === 'available'
-                      ? 'Available'
-                      : acc.availabilityStatus === 'partial'
-                      ? 'Partial'
-                      : 'Full';
-
-                  const statusTextClass =
-                    acc.availabilityStatus === 'available'
-                      ? 'text-emerald-400'
-                      : acc.availabilityStatus === 'partial'
-                      ? 'text-sky-400'
-                      : 'text-amber-400';
-
-                  return (
-                    <tr key={acc.id} className="transition-colors hover:bg-[#151922]">
-                      <td className="px-5 py-3.5 font-mono text-xs text-slate-200 whitespace-nowrap">
-                        {acc.email}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
-                        ••••••••••••
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-slate-300 tabular-nums whitespace-nowrap">
-                        {ps5Occupied}/3 used
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-slate-300 tabular-nums whitespace-nowrap">
-                        {ps4Occupied}/3 used
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs text-slate-200 tabular-nums whitespace-nowrap">
-                        {acc.occupiedSlotsCount}/6
-                      </td>
-                      <td className={`px-5 py-3.5 text-right text-xs font-medium whitespace-nowrap ${statusTextClass}`}>
-                        {statusLabel}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              totalItems={filteredTotal}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </>
         )}
       </section>
+
+      <AccountDrawer
+        account={selectedAccount}
+        gameName={activeGame?.name}
+        onClose={() => setSelectedAccount(null)}
+        onAssignSlot={handleAssignSlot}
+      />
     </div>
   );
 }
