@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Database, Plus, Search } from 'lucide-react';
+import { Database, Plus, Search, Upload } from 'lucide-react';
 import { AccountDrawer } from '../components/accounts/AccountDrawer';
 import { AccountFormModal } from '../components/accounts/AccountFormModal';
 import { AccountsTable } from '../components/accounts/AccountsTable';
+import { CsvImportModal } from '../components/accounts/CsvImportModal';
 import { DeleteAccountModal } from '../components/accounts/DeleteAccountModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { Pagination } from '../components/common/Pagination';
@@ -57,6 +58,7 @@ export function ManageAccountsPage() {
     target: GamingAccountWithMeta | null;
   }>({ isOpen: false, mode: 'create', target: null });
   const [accountToDelete, setAccountToDelete] = useState<GamingAccountWithMeta | null>(null);
+  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
 
   const {
     filteredTotal,
@@ -142,14 +144,25 @@ export function ManageAccountsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setFormState({ isOpen: true, mode: 'create', target: null })}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 whitespace-nowrap"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add Account</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setIsCsvImportOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#262D3A] bg-[#161A22] px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-[#1E2430] whitespace-nowrap"
+          >
+            <Upload className="h-4 w-4" />
+            <span>Import CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFormState({ isOpen: true, mode: 'create', target: null })}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Account</span>
+          </button>
+        </div>
       </div>
 
       <GameSelector
@@ -284,6 +297,11 @@ export function ManageAccountsPage() {
         gameName={games.find((g) => g.id === accountToDelete?.gameId)?.name}
         onClose={() => setAccountToDelete(null)}
         onConfirmDelete={handleConfirmDelete}
+      />
+
+      <CsvImportModal
+        isOpen={isCsvImportOpen}
+        onClose={() => setIsCsvImportOpen(false)}
       />
     </div>
   );

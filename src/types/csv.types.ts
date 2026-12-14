@@ -1,3 +1,5 @@
+import { AccountSlotKey, AccountSlotType, PlayStationPlatform } from './assignment.types';
+
 export const CSV_REQUIRED_HEADERS = [
   'email',
   'password',
@@ -14,20 +16,63 @@ export type CsvColumnHeader = (typeof CSV_REQUIRED_HEADERS)[number];
 
 export type CsvAccountRow = Record<CsvColumnHeader, string>;
 
-export type CsvDuplicateStrategy = 'skip' | 'overwrite' | 'keep_both';
+export type CsvConflictPolicy = 'skip' | 'update' | 'error';
+
+export interface CsvSlotConflict {
+  rowNumber: number;
+  email: string;
+  slotKey: AccountSlotKey;
+  platform: PlayStationPlatform;
+  accountType: AccountSlotType;
+  existingCustomer: string;
+  incomingCustomer: string;
+}
 
 export interface CsvRowPreview {
   rowNumber: number;
   data: CsvAccountRow;
+  email: string;
+  occupiedSlotsCount: number;
+  customerNames: string[];
   isValid: boolean;
-  isDuplicateEmail: boolean;
+  isDuplicateInCsv: boolean;
+  isDuplicateInGame: boolean;
   errors: string[];
-  action: 'insert' | 'skip' | 'update' | 'error';
+  potentialSlotConflicts: CsvSlotConflict[];
+  action: 'insert' | 'update' | 'skip' | 'error';
 }
 
-export interface CsvImportResult {
-  insertedCount: number;
+export interface CsvValidationSummary {
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  duplicateRows: number;
+  totalOccupiedSlots: number;
+  potentialSlotConflictsCount: number;
+}
+
+export interface CsvParsedDocument {
+  headersError: string | null;
+  rows: CsvRowPreview[];
+  summary: CsvValidationSummary;
+}
+
+export interface CsvRowImportResult {
+  rowNumber: number;
+  email: string;
+  status: 'imported' | 'updated' | 'skipped' | 'error';
+  reason: string | null;
+  assignmentsCreated: number;
+  slotConflicts: CsvSlotConflict[];
+}
+
+export interface CsvImportSummary {
+  totalProcessed: number;
+  importedCount: number;
   updatedCount: number;
   skippedCount: number;
-  errorCount: number;
+  failedCount: number;
+  assignmentsCreatedCount: number;
+  slotConflicts: CsvSlotConflict[];
+  results: CsvRowImportResult[];
 }

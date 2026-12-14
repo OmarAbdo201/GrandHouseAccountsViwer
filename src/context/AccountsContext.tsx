@@ -22,6 +22,11 @@ import {
   findFirstAvailableAccountForSlot,
   updateAccountRecord,
 } from '../services/accountService';
+import {
+  CsvImportProgress,
+  runBulkCsvImportOffline,
+  runBulkCsvImportSupabase,
+} from '../services/csvService';
 import { createGame, fetchAccountsByGame, fetchGames } from '../services/gameService';
 import {
   AccountFormInput,
@@ -29,6 +34,9 @@ import {
   AssignSlotInput,
   AssignmentHistoryRecord,
   CreateGameInput,
+  CsvConflictPolicy,
+  CsvImportSummary,
+  CsvRowPreview,
   CustomerWithAssignments,
   Game,
   GamingAccountWithMeta,
@@ -70,6 +78,14 @@ interface AccountsContextValue {
     input: AssignSlotInput,
     targetAccount: GamingAccountWithMeta
   ) => Promise<AssignSlotResult>;
+  getAccountsForGame: (gameId: string) => Promise<GamingAccountWithMeta[]>;
+  importCsvForGame: (params: {
+    gameId: string;
+    rows: CsvRowPreview[];
+    conflictPolicy: CsvConflictPolicy;
+    allowSlotOverwrite: boolean;
+    onProgress?: (progress: CsvImportProgress) => void;
+  }) => Promise<CsvImportSummary>;
   refreshActiveGameAccounts: () => Promise<void>;
   refreshCustomersAndHistory: () => Promise<void>;
 }
@@ -454,6 +470,77 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  const getAccountsForGame = useCallback(
+    async (gameId: string): Promise<GamingAccountWithMeta[]> => {
+      if (!gameId) return [];
+      if (!isSupabaseConfigured) {
+        return offlineInventory.filter((a) => a.gameId === gameId);
+      }
+      if (gameId === activeGameId) {
+        return supabaseAccounts;
+      }
+      return fetchAccountsByGame(gameId);
+    },
+    [offlineInventory, activeGameId, supabaseAccounts]
+  );
+
+  const importCsvForGame = useCallback(
+    async (params: {
+      gameId: string;
+      rows: CsvRowPreview[];
+      conflictPolicy: CsvConflictPolicy;
+      allowSlotOverwrite: boolean;
+      onProgress?: (progress: CsvImportProgress) => void;
+    }): Promise<CsvImportSummary> => {
+      const { gameId, rows, conflictPolicy, allowSlotOverwrite, onProgress } = params;
+
+      if (!isSupabaseConfigured) {
+        const existingGameAccounts = offlineInventory.filter((a) => a.gameId === gameId);
+        const output = await runBulkCsvImportOffline({
+          gameId,
+          rows,
+          existingGameAccounts,
+          conflictPolicy,
+          allowSlotOverwrite,
+          onProgress,
+        });
+
+        setOfflineInventory((prev) => [
+          ...prev.filter((a) => a.gameId !== gameId),
+          ...output.nextGameAccounts,
+        ]);
+
+        for (const entry of output.historyEntries) {
+          appendOfflineHistory(entry);
+        }
+
+        return output.summary;
+      }
+
+      const summary = await runBulkCsvImportSupabase({
+        gameId,
+        rows,
+        conflictPolicy,
+        allowSlotOverwrite,
+        onProgress,
+      });
+
+      if (gameId === activeGameId) {
+        await loadAccountsForGame(activeGameId);
+      }
+      await refreshCustomersAndHistory();
+
+      return summary;
+    },
+    [
+      offlineInventory,
+      activeGameId,
+      appendOfflineHistory,
+      loadAccountsForGame,
+      refreshCustomersAndHistory,
+    ]
+  );
+
   const refreshActiveGameAccounts = useCallback(async () => {
     if (activeGameId && isSupabaseConfigured) {
       await loadAccountsForGame(activeGameId);
@@ -485,6 +572,8 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         deleteAccount,
         findFirstAvailableAccount,
         assignAccountSlot,
+        getAccountsForGame,
+        importCsvForGame,
         refreshActiveGameAccounts,
         refreshCustomersAndHistory,
       }}
