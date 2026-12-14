@@ -1,4 +1,5 @@
 // Supabase Edge Function: Server-Side CSV Bulk Import with AES-256-GCM Encryption
+// Supports automatic normalized game detection/creation via gameName or explicit gameId.
 // Deploy via: supabase functions deploy csv-bulk-import
 // Required Edge Function Secrets:
 //   CREDENTIAL_ENCRYPTION_KEY (64-char hex 256-bit key)
@@ -24,6 +25,14 @@ interface IncomingCsvImportRow {
     ps4_secondary_account_name: string;
     ps4_offline_account_name: string;
   };
+}
+
+interface ResolvedGamePayload {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+  created: boolean;
 }
 
 function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
@@ -118,16 +127,39 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+    let gameId = typeof body.gameId === 'string' ? body.gameId.trim() : '';
+    const gameName = typeof body.gameName === 'string' ? body.gameName.trim() : '';
     const duplicatePolicy = body.duplicatePolicy;
     const allowSlotOverwrite = Boolean(body.allowSlotOverwrite);
     const rows = Array.isArray(body.rows) ? (body.rows as IncomingCsvImportRow[]) : [];
 
+    let resolvedGame: ResolvedGamePayload | null = null;
+
+    if (!gameId && gameName) {
+      const { data: gameData, error: gameError } = await userClient.rpc(
+        'resolve_or_create_game',
+        { p_name: gameName }
+      );
+      if (gameError || !gameData) {
+        return new Response(
+          JSON.stringify({
+            error: gameError?.message || 'Unable to resolve or create target game.',
+          }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      resolvedGame = gameData as ResolvedGamePayload;
+      gameId = resolvedGame.id;
+    }
+
     if (!gameId) {
-      return new Response(JSON.stringify({ error: 'Target gameId is required' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ error: 'Target gameId or gameName is required.' }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     if (!['skip', 'update', 'error'].includes(duplicatePolicy)) {
@@ -157,7 +189,7 @@ Deno.serve(async (req) => {
         preRejectedResults.push({
           row_number: row.row_number,
           email,
-          status: 'error',
+          status: 'rejected',
           reason: 'Invalid or empty email address',
           assignments_created: 0,
           slot_conflicts: [],
@@ -169,7 +201,7 @@ Deno.serve(async (req) => {
         preRejectedResults.push({
           row_number: row.row_number,
           email,
-          status: 'error',
+          status: 'rejected',
           reason: 'Password and backup codes are required',
           assignments_created: 0,
           slot_conflicts: [],
@@ -200,7 +232,9 @@ Deno.serve(async (req) => {
       imported_count: 0,
       updated_count: 0,
       skipped_count: 0,
+      rejected_count: 0,
       failed_count: 0,
+      created_customers_count: 0,
       assignments_created_count: 0,
       slot_conflicts: [] as Array<Record<string, unknown>>,
       results: [] as Array<Record<string, unknown>>,
@@ -233,10 +267,13 @@ Deno.serve(async (req) => {
 
     return new Response(
       JSON.stringify({
+        game: resolvedGame,
         imported_count: rpcSummary.imported_count,
         updated_count: rpcSummary.updated_count,
         skipped_count: rpcSummary.skipped_count,
-        failed_count: rpcSummary.failed_count + preRejectedResults.length,
+        rejected_count: (rpcSummary.rejected_count ?? 0) + preRejectedResults.length,
+        failed_count: rpcSummary.failed_count ?? 0,
+        created_customers_count: rpcSummary.created_customers_count ?? 0,
         assignments_created_count: rpcSummary.assignments_created_count,
         slot_conflicts: rpcSummary.slot_conflicts,
         results: combinedResults,

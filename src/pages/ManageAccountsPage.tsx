@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Database, Plus, Search, Upload } from 'lucide-react';
+import { AlertCircle, Database, Plus, Search, Upload } from 'lucide-react';
 import { AccountDrawer } from '../components/accounts/AccountDrawer';
 import { AccountFormModal } from '../components/accounts/AccountFormModal';
 import { AccountsTable } from '../components/accounts/AccountsTable';
@@ -41,6 +41,8 @@ export function ManageAccountsPage() {
     setSearchQuery,
     isLoadingGames,
     isLoadingAccounts,
+    error,
+    isSupabaseReady,
     setActiveGameId,
     addGame,
     createAccount,
@@ -139,16 +141,17 @@ export function ManageAccountsPage() {
             Manage Accounts
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Add, inspect, edit, and safely delete gaming accounts for{' '}
-            <span className="text-slate-200">{activeGame?.name ?? 'selected game'}</span>.
+            Add, inspect, edit, import CSVs, and safely delete gaming accounts for{' '}
+            <span className="text-slate-200">{activeGame?.name ?? 'your games'}</span>.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            disabled={!isSupabaseReady}
             onClick={() => setIsCsvImportOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#262D3A] bg-[#161A22] px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-[#1E2430] whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#262D3A] bg-[#161A22] px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-[#1E2430] disabled:opacity-40 whitespace-nowrap"
           >
             <Upload className="h-4 w-4" />
             <span>Import CSV</span>
@@ -156,14 +159,21 @@ export function ManageAccountsPage() {
 
           <button
             type="button"
+            disabled={!isSupabaseReady || games.length === 0}
             onClick={() => setFormState({ isOpen: true, mode: 'create', target: null })}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-40 whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>Add Account</span>
           </button>
         </div>
       </div>
+
+      {error ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      ) : null}
 
       <GameSelector
         games={games}
@@ -178,7 +188,7 @@ export function ManageAccountsPage() {
           <div className="flex flex-wrap items-center gap-4">
             <p className="text-xs text-slate-400 tabular-nums">
               Showing {filteredTotal} of {accounts.length} accounts in{' '}
-              <span className="text-slate-200">{activeGame?.name ?? 'game'}</span>
+              <span className="text-slate-200">{activeGame?.name ?? 'inventory'}</span>
             </p>
 
             <div className="relative">
@@ -214,11 +224,29 @@ export function ManageAccountsPage() {
           </div>
         </div>
 
-        {isLoadingAccounts ? (
+        {isLoadingGames || isLoadingAccounts ? (
           <div className="space-y-3 p-5">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="h-12 animate-pulse rounded-lg bg-[#161A22]" />
             ))}
+          </div>
+        ) : !isSupabaseReady ? (
+          <div className="p-6">
+            <EmptyState
+              icon={AlertCircle}
+              title="Supabase connection required"
+              description="Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to manage live PlayStation accounts."
+            />
+          </div>
+        ) : games.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Database}
+              title="No games in Supabase yet"
+              description="Click Import CSV to upload a file named after a game (e.g. FC27.csv) and create its accounts automatically."
+              actionLabel="Import Game CSV"
+              onAction={() => setIsCsvImportOpen(true)}
+            />
           </div>
         ) : paginatedAccounts.length === 0 ? (
           <div className="p-6">

@@ -1,4 +1,5 @@
 import { AccountSlotKey, AccountSlotType, PlayStationPlatform } from './assignment.types';
+import { Game } from './game.types';
 
 export const CSV_REQUIRED_HEADERS = [
   'email',
@@ -28,6 +29,13 @@ export interface CsvSlotConflict {
   incomingCustomer: string;
 }
 
+export interface CsvDuplicateCustomerWarning {
+  normalizedName: string;
+  displayName: string;
+  occurrences: number;
+  rowNumbers: number[];
+}
+
 export interface CsvRowPreview {
   rowNumber: number;
   data: CsvAccountRow;
@@ -38,8 +46,9 @@ export interface CsvRowPreview {
   isDuplicateInCsv: boolean;
   isDuplicateInGame: boolean;
   errors: string[];
+  warnings: string[];
   potentialSlotConflicts: CsvSlotConflict[];
-  action: 'insert' | 'update' | 'skip' | 'error';
+  action: 'insert' | 'update' | 'skip' | 'reject';
 }
 
 export interface CsvValidationSummary {
@@ -47,8 +56,14 @@ export interface CsvValidationSummary {
   validRows: number;
   invalidRows: number;
   duplicateRows: number;
+  willImportCount: number;
+  willUpdateCount: number;
+  willSkipCount: number;
+  willRejectCount: number;
   totalOccupiedSlots: number;
+  assignmentsToCreateCount: number;
   potentialSlotConflictsCount: number;
+  duplicateCustomerWarnings: CsvDuplicateCustomerWarning[];
 }
 
 export interface CsvParsedDocument {
@@ -60,18 +75,22 @@ export interface CsvParsedDocument {
 export interface CsvRowImportResult {
   rowNumber: number;
   email: string;
-  status: 'imported' | 'updated' | 'skipped' | 'error';
+  status: 'imported' | 'updated' | 'skipped' | 'rejected' | 'error';
   reason: string | null;
   assignmentsCreated: number;
   slotConflicts: CsvSlotConflict[];
 }
 
 export interface CsvImportSummary {
+  game: Game;
+  gameCreated: boolean;
   totalProcessed: number;
   importedCount: number;
   updatedCount: number;
   skippedCount: number;
+  rejectedCount: number;
   failedCount: number;
+  createdCustomersCount: number;
   assignmentsCreatedCount: number;
   slotConflicts: CsvSlotConflict[];
   results: CsvRowImportResult[];

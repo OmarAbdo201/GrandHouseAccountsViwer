@@ -4,6 +4,7 @@ import {
   CsvAccountRow,
   CsvColumnHeader,
   CsvConflictPolicy,
+  CsvDuplicateCustomerWarning,
   CsvParsedDocument,
   CsvRowImportResult,
   CsvRowPreview,
@@ -11,7 +12,20 @@ import {
   GamingAccountWithMeta,
 } from '../types';
 import { cleanCustomerDisplayName, normalizeCustomerName } from './slotMapper';
-import { isValidEmail } from './validators';
+import { isValidEmail, normalizeGameName } from './validators';
+
+/**
+ * Extracts and normalizes the target game name from an uploaded CSV filename.
+ * Examples:
+ * - "FC27.csv" -> "FC27"
+ * - "  GTA   VI .CSV" -> "GTA VI"
+ * - "PES19.csv" -> "PES19"
+ */
+export function extractGameNameFromFilename(filename: string): string {
+  const baseName = (filename.split(/[/\\]/).pop() ?? filename).trim();
+  const withoutExtension = baseName.replace(/\.csv$/i, '');
+  return normalizeGameName(withoutExtension);
+}
 
 /**
  * RFC-4180 compliant CSV parser supporting UTF-8 BOM, quoted fields,
@@ -94,8 +108,14 @@ export function buildCsvPreview(
         validRows: 0,
         invalidRows: 0,
         duplicateRows: 0,
+        willImportCount: 0,
+        willUpdateCount: 0,
+        willSkipCount: 0,
+        willRejectCount: 0,
         totalOccupiedSlots: 0,
+        assignmentsToCreateCount: 0,
         potentialSlotConflictsCount: 0,
+        duplicateCustomerWarnings: [],
       },
     };
   }
@@ -120,8 +140,14 @@ export function buildCsvPreview(
         validRows: 0,
         invalidRows: 0,
         duplicateRows: 0,
+        willImportCount: 0,
+        willUpdateCount: 0,
+        willSkipCount: 0,
+        willRejectCount: 0,
         totalOccupiedSlots: 0,
+        assignmentsToCreateCount: 0,
         potentialSlotConflictsCount: 0,
+        duplicateCustomerWarnings: [],
       },
     };
   }
@@ -132,18 +158,29 @@ export function buildCsvPreview(
   }
 
   const seenCsvEmails = new Set<string>();
+  const customerOccurrences = new Map<
+    string,
+    { displayName: string; rowNumbers: number[]; count: number }
+  >();
+
   const rows: CsvRowPreview[] = [];
 
   let validRows = 0;
   let invalidRows = 0;
   let duplicateRows = 0;
+  let willImportCount = 0;
+  let willUpdateCount = 0;
+  let willSkipCount = 0;
+  let willRejectCount = 0;
   let totalOccupiedSlots = 0;
+  let assignmentsToCreateCount = 0;
   let potentialSlotConflictsCount = 0;
 
   for (let i = 1; i < matrix.length; i++) {
     const rawRow = matrix[i];
     const rowNumber = i + 1;
     const errors: string[] = [];
+    const warnings: string[] = [];
 
     if (rawRow.length !== matrix[0].length) {
       errors.push(
@@ -199,13 +236,35 @@ export function buildCsvPreview(
     };
 
     const customerNames: string[] = [];
+    const rowCustomerSeen = new Set<string>();
+
     for (const slot of ACCOUNT_SLOTS) {
       const customer = rowData[slot.key];
-      if (customer) {
-        customerNames.push(customer);
-        if (customer.length > 80) {
-          errors.push(`${slot.label} customer name exceeds 80 characters`);
+      if (!customer) continue;
+
+      customerNames.push(customer);
+      if (customer.length > 80) {
+        errors.push(`${slot.label} customer name exceeds 80 characters`);
+      }
+
+      const normCust = normalizeCustomerName(customer);
+      if (rowCustomerSeen.has(normCust)) {
+        warnings.push(`Same customer (${customer}) appears in multiple slots on this row`);
+      }
+      rowCustomerSeen.add(normCust);
+
+      const existingOcc = customerOccurrences.get(normCust);
+      if (existingOcc) {
+        existingOcc.count += 1;
+        if (!existingOcc.rowNumbers.includes(rowNumber)) {
+          existingOcc.rowNumbers.push(rowNumber);
         }
+      } else {
+        customerOccurrences.set(normCust, {
+          displayName: customer,
+          rowNumbers: [rowNumber],
+          count: 1,
+        });
       }
     }
 
@@ -222,7 +281,7 @@ export function buildCsvPreview(
     }
 
     const potentialSlotConflicts: CsvSlotConflict[] = [];
-    if (existingAccount && conflictPolicy === 'update') {
+    if (existingAccount && conflictPolicy === 'update' && !isDuplicateInCsv) {
       for (const slot of ACCOUNT_SLOTS) {
         const incoming = rowData[slot.key];
         const existing = existingAccount[slot.key].trim();
@@ -245,12 +304,12 @@ export function buildCsvPreview(
     }
 
     if (isDuplicateInGame && conflictPolicy === 'error') {
-      errors.push('Email already exists in selected game');
+      errors.push('Account email already exists in this game');
     }
 
     let action: CsvRowPreview['action'] = 'insert';
     if (errors.length > 0) {
-      action = 'error';
+      action = 'reject';
     } else if (isDuplicateInGame) {
       action = conflictPolicy === 'skip' ? 'skip' : 'update';
     }
@@ -258,6 +317,25 @@ export function buildCsvPreview(
     const isValid = errors.length === 0;
     if (isValid) validRows += 1;
     else invalidRows += 1;
+
+    if (action === 'insert') {
+      willImportCount += 1;
+      assignmentsToCreateCount += customerNames.length;
+    } else if (action === 'update') {
+      willUpdateCount += 1;
+      for (const slot of ACCOUNT_SLOTS) {
+        const incoming = rowData[slot.key];
+        if (!incoming) continue;
+        const existing = existingAccount?.[slot.key].trim() ?? '';
+        if (!existing) {
+          assignmentsToCreateCount += 1;
+        }
+      }
+    } else if (action === 'skip') {
+      willSkipCount += 1;
+    } else {
+      willRejectCount += 1;
+    }
 
     if (isDuplicateInCsv || isDuplicateInGame) duplicateRows += 1;
     totalOccupiedSlots += customerNames.length;
@@ -273,10 +351,22 @@ export function buildCsvPreview(
       isDuplicateInCsv,
       isDuplicateInGame,
       errors,
+      warnings,
       potentialSlotConflicts,
       action,
     });
   }
+
+  const duplicateCustomerWarnings: CsvDuplicateCustomerWarning[] = Array.from(
+    customerOccurrences.entries()
+  )
+    .filter(([, info]) => info.count > 1)
+    .map(([normalizedName, info]) => ({
+      normalizedName,
+      displayName: info.displayName,
+      occurrences: info.count,
+      rowNumbers: info.rowNumbers,
+    }));
 
   return {
     headersError: null,
@@ -286,13 +376,21 @@ export function buildCsvPreview(
       validRows,
       invalidRows,
       duplicateRows,
+      willImportCount,
+      willUpdateCount,
+      willSkipCount,
+      willRejectCount,
       totalOccupiedSlots,
+      assignmentsToCreateCount,
       potentialSlotConflictsCount,
+      duplicateCustomerWarnings,
     },
   };
 }
 
-export function sanitizeCsvCell(value: string | number | null | undefined): string {
+export function sanitizeCsvCell(
+  value: string | number | null | undefined
+): string {
   const raw = String(value ?? '');
   const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\n\r]/.test(formulaSafe)) {
@@ -331,7 +429,7 @@ export function downloadCsvTemplate(): void {
     .join('\r\n');
 
   const csvContent = `\uFEFF${headerLine}\r\n${sampleRows}\r\n`;
-  triggerCsvDownload(csvContent, 'playvault-accounts-template.csv');
+  triggerCsvDownload(csvContent, 'FC27.csv');
 }
 
 export function downloadCsvErrorReport(
@@ -339,7 +437,10 @@ export function downloadCsvErrorReport(
   gameSlug: string
 ): void {
   const errorOrConflictRows = results.filter(
-    (r) => r.status === 'error' || r.slotConflicts.length > 0
+    (r) =>
+      r.status === 'error' ||
+      r.status === 'rejected' ||
+      r.slotConflicts.length > 0
   );
 
   const headerLine = 'row_number,email,error_reason,import_status';

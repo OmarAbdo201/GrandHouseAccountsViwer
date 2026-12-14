@@ -12,22 +12,15 @@ import {
   GamingAccountWithMeta,
   PlayStationPlatform,
 } from '../types';
+import { cleanCustomerDisplayName, computeAccountMeta } from '../utils/slotMapper';
 import {
-  cleanCustomerDisplayName,
-  computeAccountMeta,
-  getSlotKey,
-  normalizeCustomerName,
-} from '../utils/slotMapper';
-import {
+  normalizeEgyptianPhoneNumber,
   validateAccountCreateInput,
   validateAccountUpdateInput,
   validateCustomerName,
+  validateEgyptianPhoneNumber,
 } from '../utils/validators';
-import {
-  clearOfflinePreviewSecrets,
-  encryptAccountCredentials,
-  setOfflinePreviewSecrets,
-} from './credentialService';
+import { encryptAccountCredentials } from './credentialService';
 
 export interface UpdateAccountInput {
   email: string;
@@ -45,12 +38,29 @@ export type AssignSlotResult =
       accountId: string;
       accountEmail: string;
       customerName: string;
+      customerPhone: string | null;
+      phoneUpdated?: boolean;
       assignedAt: string;
     }
   | {
       status: 'CONFLICT';
       previousCustomerName: string;
+    }
+  | {
+      status: 'PHONE_CONFLICT';
+      customerName: string;
+      existingPhoneNumber: string;
+      incomingPhoneNumber: string;
     };
+
+function assertSupabaseReady(): NonNullable<typeof supabase> {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.'
+    );
+  }
+  return supabase;
+}
 
 export async function createAccountRecord(
   input: AccountFormInput,
@@ -61,6 +71,7 @@ export async function createAccountRecord(
     throw new Error(validationError);
   }
 
+  const client = assertSupabaseReady();
   const cleanEmail = input.email.trim().toLowerCase();
   const encrypted = await encryptAccountCredentials({
     password: input.password,
@@ -71,35 +82,7 @@ export async function createAccountRecord(
     throw new Error('Failed to encrypt account credentials.');
   }
 
-  if (!isSupabaseConfigured || !supabase) {
-    const now = new Date().toISOString();
-    const id = `acc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setOfflinePreviewSecrets(id, {
-      password: input.password,
-      backup_codes: input.backup_codes,
-    });
-
-    const created: GamingAccount = {
-      id,
-      gameId: input.gameId,
-      email: cleanEmail,
-      password: '••••••••••••',
-      backup_codes: '••••••••••••',
-      hasEncryptedCredentials: true,
-      ps5_primary_account_name: '',
-      ps5_secondary_account_name: '',
-      ps5_offline_account_name: '',
-      ps4_primary_account_name: '',
-      ps4_secondary_account_name: '',
-      ps4_offline_account_name: '',
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    return computeAccountMeta(created);
-  }
-
-  const { data, error } = await supabase.rpc('create_gaming_account', {
+  const { data, error } = await client.rpc('create_gaming_account', {
     p_game_id: input.gameId,
     p_email: cleanEmail,
     p_password_encrypted: encrypted.password_encrypted,
@@ -150,6 +133,7 @@ export async function updateAccountRecord(
     throw new Error(validationError);
   }
 
+  const client = assertSupabaseReady();
   const cleanEmail = input.email.trim().toLowerCase();
   const hasPasswordChange = Boolean(input.password && input.password.trim().length > 0);
   const hasBackupChange = Boolean(
@@ -164,20 +148,7 @@ export async function updateAccountRecord(
         })
       : { password_encrypted: null, backup_codes_encrypted: null };
 
-  if (!isSupabaseConfigured || !supabase) {
-    if (hasPasswordChange || hasBackupChange) {
-      setOfflinePreviewSecrets(accountId, {
-        password: hasPasswordChange ? input.password : undefined,
-        backup_codes: hasBackupChange ? input.backup_codes : undefined,
-      });
-    }
-    return {
-      email: cleanEmail,
-      updatedAt: new Date().toISOString(),
-    };
-  }
-
-  const { data, error } = await supabase.rpc('update_gaming_account', {
+  const { data, error } = await client.rpc('update_gaming_account', {
     p_account_id: accountId,
     p_email: cleanEmail,
     p_password_encrypted: encrypted.password_encrypted,
@@ -197,19 +168,11 @@ export async function updateAccountRecord(
 
 export async function deleteAccountRecord(
   accountId: string,
-  forceUnassign: boolean,
-  localAccount?: GamingAccountWithMeta
+  forceUnassign: boolean
 ): Promise<DeleteAccountResult> {
-  if (!isSupabaseConfigured || !supabase) {
-    const activeCount = localAccount?.occupiedSlotsCount ?? 0;
-    if (activeCount > 0 && !forceUnassign) {
-      return { status: 'ACTIVE_ASSIGNMENTS_EXIST', activeCount };
-    }
-    clearOfflinePreviewSecrets(accountId);
-    return { status: 'SUCCESS', clearedAssignments: activeCount };
-  }
+  const client = assertSupabaseReady();
 
-  const { data, error } = await supabase.rpc('delete_gaming_account', {
+  const { data, error } = await client.rpc('delete_gaming_account', {
     p_account_id: accountId,
     p_force_unassign: forceUnassign,
   });
@@ -249,26 +212,9 @@ export async function findFirstAvailableAccountForSlot(
   accountType: AccountSlotType,
   gameAccounts: GamingAccountWithMeta[]
 ): Promise<GamingAccountWithMeta | null> {
-  const slotKey = getSlotKey(platform, accountType);
+  const client = assertSupabaseReady();
 
-  if (!isSupabaseConfigured || !supabase) {
-    const sorted = [...gameAccounts]
-      .filter((a) => a.gameId === gameId)
-      .sort((a, b) => {
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        if (byCreated !== 0) return byCreated;
-        return a.id.localeCompare(b.id);
-      });
-
-    for (const candidate of sorted) {
-      if (candidate[slotKey].trim().length === 0) {
-        return candidate;
-      }
-    }
-    return null;
-  }
-
-  const { data, error } = await supabase.rpc('find_first_available_account', {
+  const { data, error } = await client.rpc('find_first_available_account', {
     p_game_id: gameId,
     p_platform: platform,
     p_account_type: accountType,
@@ -295,7 +241,7 @@ export async function findFirstAvailableAccountForSlot(
   }
 
   const matchedInMemory = gameAccounts.find((a) => a.id === rpcPayload.account!.id);
-  if (matchedInMemory && matchedInMemory[slotKey].trim().length === 0) {
+  if (matchedInMemory) {
     return matchedInMemory;
   }
 
@@ -328,7 +274,7 @@ export async function findFirstAvailableAccountForSlot(
 
 /**
  * Atomic slot assignment via assign_account_slot RPC.
- * Never overwrites an occupied slot silently: returns CONFLICT if another admin claimed it.
+ * Never overwrites an occupied slot or a differing customer phone number silently.
  */
 export async function executeSlotAssignment(
   input: AssignSlotInput,
@@ -339,33 +285,28 @@ export async function executeSlotAssignment(
     throw new Error(customerError);
   }
 
-  const cleanName = cleanCustomerDisplayName(input.customerName);
-  const slotKey = getSlotKey(input.platform, input.accountType);
-
-  if (!isSupabaseConfigured || !supabase) {
-    const existingOccupant = targetAccount[slotKey].trim();
-    if (existingOccupant && !input.confirmOverwrite) {
-      return {
-        status: 'CONFLICT',
-        previousCustomerName: existingOccupant,
-      };
+  let normalizedPhone: string | null = null;
+  if (input.customerPhone && input.customerPhone.trim().length > 0) {
+    const phoneError = validateEgyptianPhoneNumber(input.customerPhone, {
+      required: false,
+    });
+    if (phoneError) {
+      throw new Error(phoneError);
     }
-
-    return {
-      status: 'SUCCESS',
-      accountId: targetAccount.id,
-      accountEmail: targetAccount.email,
-      customerName: cleanName,
-      assignedAt: new Date().toISOString(),
-    };
+    normalizedPhone = normalizeEgyptianPhoneNumber(input.customerPhone);
   }
 
-  const { data, error } = await supabase.rpc('assign_account_slot', {
+  const client = assertSupabaseReady();
+  const cleanName = cleanCustomerDisplayName(input.customerName);
+
+  const { data, error } = await client.rpc('assign_account_slot', {
     p_account_id: input.accountId,
     p_customer_name: cleanName,
     p_platform: input.platform,
     p_account_type: input.accountType,
     p_confirm_overwrite: Boolean(input.confirmOverwrite),
+    p_customer_phone: normalizedPhone,
+    p_confirm_phone_update: Boolean(input.confirmPhoneUpdate),
   });
 
   if (error) {
@@ -373,9 +314,17 @@ export async function executeSlotAssignment(
   }
 
   const res = data as {
-    status: 'SUCCESS' | 'OCCUPIED_CONFIRM_REQUIRED' | 'NO_CHANGE';
+    status:
+      | 'SUCCESS'
+      | 'OCCUPIED_CONFIRM_REQUIRED'
+      | 'PHONE_UPDATE_CONFIRM_REQUIRED'
+      | 'NO_CHANGE';
     customer_name?: string;
+    customer_phone?: string | null;
+    phone_updated?: boolean;
     previous_customer_name?: string;
+    existing_phone_number?: string;
+    incoming_phone_number?: string;
   };
 
   if (res.status === 'OCCUPIED_CONFIRM_REQUIRED') {
@@ -385,79 +334,40 @@ export async function executeSlotAssignment(
     };
   }
 
+  if (res.status === 'PHONE_UPDATE_CONFIRM_REQUIRED') {
+    return {
+      status: 'PHONE_CONFLICT',
+      customerName: res.customer_name || cleanName,
+      existingPhoneNumber: res.existing_phone_number || '',
+      incomingPhoneNumber: res.incoming_phone_number || normalizedPhone || '',
+    };
+  }
+
   return {
     status: 'SUCCESS',
     accountId: targetAccount.id,
     accountEmail: targetAccount.email,
     customerName: res.customer_name || cleanName,
+    customerPhone: res.customer_phone ?? normalizedPhone ?? null,
+    phoneUpdated: Boolean(res.phone_updated),
     assignedAt: new Date().toISOString(),
   };
 }
 
-export function deriveCustomersFromAccounts(
-  games: Game[],
-  allAccounts: GamingAccountWithMeta[]
-): CustomerWithAssignments[] {
-  const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
-  const customerMap = new Map<string, CustomerWithAssignments>();
-
-  for (const account of allAccounts) {
-    const gameName = gameNameMap.get(account.gameId) ?? 'Unknown Game';
-
-    for (const slot of ACCOUNT_SLOTS) {
-      const displayName = cleanCustomerDisplayName(account[slot.key]);
-      if (!displayName) continue;
-
-      const normalized = normalizeCustomerName(displayName);
-      const existing = customerMap.get(normalized);
-      const detail: CustomerAssignmentDetail = {
-        assignmentId: `${account.id}-${slot.key}`,
-        accountId: account.id,
-        accountEmail: account.email,
-        gameId: account.gameId,
-        gameName,
-        platform: slot.platform,
-        accountType: slot.accountType,
-        assignedAt: account.updatedAt,
-      };
-
-      if (existing) {
-        existing.assignments.push(detail);
-        existing.activeAssignmentsCount = existing.assignments.length;
-      } else {
-        customerMap.set(normalized, {
-          id: `cust-${normalized.replace(/\s+/g, '-')}`,
-          name: displayName,
-          normalizedName: normalized,
-          createdAt: account.updatedAt,
-          activeAssignmentsCount: 1,
-          assignments: [detail],
-        });
-      }
-    }
-  }
-
-  return Array.from(customerMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
-}
-
 export async function fetchCustomersDirectory(
-  games: Game[],
-  offlineAccounts: GamingAccountWithMeta[]
+  games: Game[]
 ): Promise<CustomerWithAssignments[]> {
-  if (!isSupabaseConfigured || !supabase) {
-    return deriveCustomersFromAccounts(games, offlineAccounts);
-  }
-
+  const client = assertSupabaseReady();
   const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
-  const { data, error } = await supabase
+
+  const { data, error } = await client
     .from('customers')
     .select(
       `
       id,
       name,
       normalized_name,
+      phone_number,
       created_at,
       assignments (
         id,
@@ -482,6 +392,7 @@ export async function fetchCustomersDirectory(
     id: string;
     name: string;
     normalized_name: string;
+    phone_number: string | null;
     created_at: string;
     assignments: Array<{
       id: string;
@@ -520,6 +431,7 @@ export async function fetchCustomersDirectory(
       id: row.id,
       name: row.name,
       normalizedName: row.normalized_name,
+      phoneNumber: row.phone_number ?? null,
       createdAt: row.created_at,
       activeAssignmentsCount: details.length,
       assignments: details,
@@ -530,13 +442,10 @@ export async function fetchCustomersDirectory(
 export async function fetchAssignmentHistory(
   games: Game[]
 ): Promise<AssignmentHistoryRecord[]> {
-  if (!isSupabaseConfigured || !supabase) {
-    return [];
-  }
-
+  const client = assertSupabaseReady();
   const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from('assignment_history')
     .select(
       `
@@ -550,12 +459,12 @@ export async function fetchAssignmentHistory(
       account_type,
       action,
       created_at,
-      customer:customers!assignment_history_customer_id_fkey ( name ),
-      previous_customer:customers!assignment_history_previous_customer_id_fkey ( name )
+      customer:customers!assignment_history_customer_id_fkey ( name, phone_number ),
+      previous_customer:customers!assignment_history_previous_customer_id_fkey ( name, phone_number )
     `
     )
     .order('created_at', { ascending: false })
-    .limit(100);
+    .limit(200);
 
   if (error) {
     throw new Error(error.message);
@@ -572,8 +481,14 @@ export async function fetchAssignmentHistory(
     account_type: AccountSlotType | null;
     action: AssignmentHistoryRecord['action'];
     created_at: string;
-    customer: { name: string } | { name: string }[] | null;
-    previous_customer: { name: string } | { name: string }[] | null;
+    customer:
+      | { name: string; phone_number?: string | null }
+      | { name: string; phone_number?: string | null }[]
+      | null;
+    previous_customer:
+      | { name: string; phone_number?: string | null }
+      | { name: string; phone_number?: string | null }[]
+      | null;
   }
 
   return ((data ?? []) as unknown as HistoryRow[]).map((row) => {
@@ -590,8 +505,10 @@ export async function fetchAssignmentHistory(
       gameName: gameNameMap.get(row.game_id) ?? 'Unknown Game',
       customerId: row.customer_id,
       customerName: cust?.name ?? null,
+      customerPhone: cust?.phone_number ?? null,
       previousCustomerId: row.previous_customer_id,
       previousCustomerName: prevCust?.name ?? null,
+      previousCustomerPhone: prevCust?.phone_number ?? null,
       platform: row.platform,
       accountType: row.account_type,
       action: row.action,

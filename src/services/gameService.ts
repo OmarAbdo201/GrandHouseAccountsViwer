@@ -1,4 +1,3 @@
-import { DEMO_ACCOUNTS, INITIAL_GAMES } from '../config/games.config';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   AccountSlotType,
@@ -9,12 +8,15 @@ import {
   PlayStationPlatform,
 } from '../types';
 import { computeAccountMeta, getSlotKey } from '../utils/slotMapper';
-import { toGameSlug, validateGameName } from '../utils/validators';
+import { normalizeGameName, toGameSlug, validateGameName } from '../utils/validators';
 
 interface SupabaseAssignmentRow {
   platform: PlayStationPlatform;
   account_type: AccountSlotType;
-  customers: { name: string } | { name: string }[] | null;
+  customers:
+    | { name: string; phone_number?: string | null }
+    | { name: string; phone_number?: string | null }[]
+    | null;
 }
 
 interface SupabaseAccountRow {
@@ -26,12 +28,37 @@ interface SupabaseAccountRow {
   assignments: SupabaseAssignmentRow[] | null;
 }
 
-export async function fetchGames(): Promise<Game[]> {
+function assertSupabaseReady(): NonNullable<typeof supabase> {
   if (!isSupabaseConfigured || !supabase) {
-    return INITIAL_GAMES;
+    throw new Error(
+      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.'
+    );
   }
+  return supabase;
+}
 
-  const { data, error } = await supabase
+export function findGameByNormalizedName(
+  games: Game[],
+  gameName: string
+): Game | null {
+  const cleanName = normalizeGameName(gameName);
+  if (!cleanName) return null;
+  const targetNorm = cleanName.toLowerCase();
+  const targetSlug = toGameSlug(cleanName);
+
+  return (
+    games.find(
+      (g) =>
+        normalizeGameName(g.name).toLowerCase() === targetNorm ||
+        g.slug.toLowerCase() === targetSlug
+    ) ?? null
+  );
+}
+
+export async function fetchGames(): Promise<Game[]> {
+  const client = assertSupabaseReady();
+
+  const { data, error } = await client
     .from('games')
     .select('id, name, slug, created_at')
     .order('created_at', { ascending: true });
@@ -48,35 +75,33 @@ export async function fetchGames(): Promise<Game[]> {
   }));
 }
 
-export async function createGame(input: CreateGameInput, existingGames: Game[]): Promise<Game> {
+export async function createGame(
+  input: CreateGameInput,
+  existingGames: Game[]
+): Promise<Game> {
   const validationError = validateGameName(input.name);
   if (validationError) {
     throw new Error(validationError);
   }
 
-  const cleanName = input.name.trim();
+  const cleanName = normalizeGameName(input.name);
   const slug = input.slug ? toGameSlug(input.slug) : toGameSlug(cleanName);
   if (!slug) {
     throw new Error('Could not generate a valid slug for this game name.');
   }
 
   const duplicate = existingGames.some(
-    (g) => g.slug === slug || g.name.toLowerCase() === cleanName.toLowerCase()
+    (g) =>
+      g.slug.toLowerCase() === slug ||
+      normalizeGameName(g.name).toLowerCase() === cleanName.toLowerCase()
   );
   if (duplicate) {
     throw new Error(`Game "${cleanName}" already exists.`);
   }
 
-  if (!isSupabaseConfigured || !supabase) {
-    return {
-      id: `game-${slug}-${Date.now()}`,
-      name: cleanName,
-      slug,
-      createdAt: new Date().toISOString(),
-    };
-  }
+  const client = assertSupabaseReady();
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from('games')
     .insert({ name: cleanName, slug })
     .select('id, name, slug, created_at')
@@ -94,12 +119,50 @@ export async function createGame(input: CreateGameInput, existingGames: Game[]):
   };
 }
 
-export async function fetchAccountsByGame(gameId: string): Promise<GamingAccountWithMeta[]> {
-  if (!isSupabaseConfigured || !supabase) {
-    return DEMO_ACCOUNTS.filter((acc) => acc.gameId === gameId).map(computeAccountMeta);
+export async function resolveOrCreateGameInSupabase(
+  gameName: string
+): Promise<{ game: Game; created: boolean }> {
+  const validationError = validateGameName(gameName);
+  if (validationError) {
+    throw new Error(validationError);
   }
 
-  const { data, error } = await supabase
+  const cleanName = normalizeGameName(gameName);
+  const client = assertSupabaseReady();
+
+  const { data, error } = await client.rpc('resolve_or_create_game', {
+    p_name: cleanName,
+  });
+
+  if (error || !data) {
+    throw new Error(error?.message || 'Unable to resolve or create target game.');
+  }
+
+  const payload = data as {
+    id: string;
+    name: string;
+    slug: string;
+    created_at: string;
+    created: boolean;
+  };
+
+  return {
+    game: {
+      id: payload.id,
+      name: payload.name,
+      slug: payload.slug,
+      createdAt: payload.created_at,
+    },
+    created: Boolean(payload.created),
+  };
+}
+
+export async function fetchAccountsByGame(
+  gameId: string
+): Promise<GamingAccountWithMeta[]> {
+  const client = assertSupabaseReady();
+
+  const { data, error } = await client
     .from('gaming_accounts')
     .select(
       `
@@ -111,7 +174,7 @@ export async function fetchAccountsByGame(gameId: string): Promise<GamingAccount
       assignments (
         platform,
         account_type,
-        customers ( name )
+        customers ( name, phone_number )
       )
     `
     )
@@ -137,6 +200,7 @@ export async function fetchAccountsByGame(gameId: string): Promise<GamingAccount
       ps4_primary_account_name: '',
       ps4_secondary_account_name: '',
       ps4_offline_account_name: '',
+      slotPhones: {},
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -148,6 +212,9 @@ export async function fetchAccountsByGame(gameId: string): Promise<GamingAccount
         : assignment.customers;
       if (customerObj?.name) {
         account[slotKey] = customerObj.name;
+        if (account.slotPhones) {
+          account.slotPhones[slotKey] = customerObj.phone_number ?? null;
+        }
       }
     }
 

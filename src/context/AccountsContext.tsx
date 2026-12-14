@@ -3,31 +3,28 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useState,
 } from 'react';
-import { DEMO_ACCOUNTS } from '../config/games.config';
-import { ACCOUNT_SLOTS } from '../config/slots.config';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   AssignSlotResult,
   DeleteAccountResult,
   UpdateAccountInput,
-  executeSlotAssignment,
   createAccountRecord,
   deleteAccountRecord,
-  deriveCustomersFromAccounts,
+  executeSlotAssignment,
   fetchAssignmentHistory,
   fetchCustomersDirectory,
   findFirstAvailableAccountForSlot,
   updateAccountRecord,
 } from '../services/accountService';
+import { CsvImportProgress, runBulkCsvImportSupabase } from '../services/csvService';
 import {
-  CsvImportProgress,
-  runBulkCsvImportOffline,
-  runBulkCsvImportSupabase,
-} from '../services/csvService';
-import { createGame, fetchAccountsByGame, fetchGames } from '../services/gameService';
+  createGame,
+  fetchAccountsByGame,
+  fetchGames,
+  findGameByNormalizedName,
+} from '../services/gameService';
 import {
   AccountFormInput,
   AccountSlotType,
@@ -42,11 +39,6 @@ import {
   GamingAccountWithMeta,
   PlayStationPlatform,
 } from '../types';
-import {
-  cleanCustomerDisplayName,
-  computeAccountMeta,
-  getSlotKey,
-} from '../utils/slotMapper';
 
 interface AccountsContextValue {
   games: Game[];
@@ -58,6 +50,8 @@ interface AccountsContextValue {
   searchQuery: string;
   isLoadingGames: boolean;
   isLoadingAccounts: boolean;
+  isLoadingCustomers: boolean;
+  isLoadingHistory: boolean;
   error: string | null;
   isSupabaseReady: boolean;
   setActiveGameId: (gameId: string) => void;
@@ -80,40 +74,106 @@ interface AccountsContextValue {
   ) => Promise<AssignSlotResult>;
   getAccountsForGame: (gameId: string) => Promise<GamingAccountWithMeta[]>;
   importCsvForGame: (params: {
-    gameId: string;
+    gameName: string;
     rows: CsvRowPreview[];
     conflictPolicy: CsvConflictPolicy;
     allowSlotOverwrite: boolean;
     onProgress?: (progress: CsvImportProgress) => void;
   }) => Promise<CsvImportSummary>;
   refreshActiveGameAccounts: () => Promise<void>;
-  refreshCustomersAndHistory: () => Promise<void>;
+  refreshCustomersAndHistory: (gamesOverride?: Game[]) => Promise<void>;
 }
 
 const AccountsContext = createContext<AccountsContextValue | undefined>(undefined);
 
-function buildInitialOfflineAccounts(): GamingAccountWithMeta[] {
-  return DEMO_ACCOUNTS.map(computeAccountMeta);
-}
+const SUPABASE_CONFIG_ERROR =
+  'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect to your database.';
 
 export function AccountsProvider({ children }: { children: React.ReactNode }) {
   const [games, setGames] = useState<Game[]>([]);
   const [activeGameId, setActiveGameIdState] = useState<string>('');
-  const [supabaseAccounts, setSupabaseAccounts] = useState<GamingAccountWithMeta[]>([]);
-  const [offlineInventory, setOfflineInventory] = useState<GamingAccountWithMeta[]>(
-    buildInitialOfflineAccounts
-  );
-  const [supabaseCustomers, setSupabaseCustomers] = useState<CustomerWithAssignments[]>([]);
+  const [accounts, setAccounts] = useState<GamingAccountWithMeta[]>([]);
+  const [customers, setCustomers] = useState<CustomerWithAssignments[]>([]);
   const [history, setHistory] = useState<AssignmentHistoryRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoadingGames, setIsLoadingGames] = useState<boolean>(true);
   const [isLoadingAccounts, setIsLoadingAccounts] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState<boolean>(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(
+    isSupabaseConfigured ? null : SUPABASE_CONFIG_ERROR
+  );
+
+  const refreshCustomersAndHistory = useCallback(
+    async (gamesOverride?: Game[]) => {
+      if (!isSupabaseConfigured) {
+        setCustomers([]);
+        setHistory([]);
+        setError(SUPABASE_CONFIG_ERROR);
+        return;
+      }
+
+      const catalog = gamesOverride ?? games;
+      setIsLoadingCustomers(true);
+      setIsLoadingHistory(true);
+      try {
+        const [custList, historyList] = await Promise.all([
+          fetchCustomersDirectory(catalog),
+          fetchAssignmentHistory(catalog),
+        ]);
+        setCustomers(custList);
+        setHistory(historyList);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to load customers and audit history from Supabase.'
+        );
+      } finally {
+        setIsLoadingCustomers(false);
+        setIsLoadingHistory(false);
+      }
+    },
+    [games]
+  );
+
+  const loadAccountsForGame = useCallback(async (gameId: string) => {
+    if (!gameId || !isSupabaseConfigured) {
+      setAccounts([]);
+      return;
+    }
+
+    setIsLoadingAccounts(true);
+    setError(null);
+    try {
+      const gameAccounts = await fetchAccountsByGame(gameId);
+      setAccounts(gameAccounts);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load accounts for selected game from Supabase.'
+      );
+      setAccounts([]);
+    } finally {
+      setIsLoadingAccounts(false);
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadInitialGames() {
+      if (!isSupabaseConfigured) {
+        setGames([]);
+        setAccounts([]);
+        setCustomers([]);
+        setHistory([]);
+        setIsLoadingGames(false);
+        setError(SUPABASE_CONFIG_ERROR);
+        return;
+      }
+
       setIsLoadingGames(true);
       setError(null);
       try {
@@ -121,11 +181,21 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         if (!isMounted) return;
         setGames(loadedGames);
         if (loadedGames.length > 0) {
-          setActiveGameIdState((prev) => prev || loadedGames[0].id);
+          setActiveGameIdState((prev) =>
+            prev && loadedGames.some((g) => g.id === prev) ? prev : loadedGames[0].id
+          );
+        } else {
+          setActiveGameIdState('');
+          setAccounts([]);
         }
+        await refreshCustomersAndHistory(loadedGames);
       } catch (err) {
         if (!isMounted) return;
-        setError(err instanceof Error ? err.message : 'Failed to load games catalog.');
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to load games catalog from Supabase.'
+        );
       } finally {
         if (isMounted) setIsLoadingGames(false);
       }
@@ -137,83 +207,13 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const refreshCustomersAndHistory = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
-    try {
-      const [custList, historyList] = await Promise.all([
-        fetchCustomersDirectory(games, []),
-        fetchAssignmentHistory(games),
-      ]);
-      setSupabaseCustomers(custList);
-      setHistory(historyList);
-    } catch {
-      // Non-blocking refresh if RLS/auth is not yet active
-    }
-  }, [games]);
-
-  const loadAccountsForGame = useCallback(async (gameId: string) => {
-    if (!gameId) {
-      setSupabaseAccounts([]);
-      return;
-    }
-    if (!isSupabaseConfigured) return;
-
-    setIsLoadingAccounts(true);
-    setError(null);
-    try {
-      const gameAccounts = await fetchAccountsByGame(gameId);
-      setSupabaseAccounts(gameAccounts);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to load accounts for selected game.'
-      );
-      setSupabaseAccounts([]);
-    } finally {
-      setIsLoadingAccounts(false);
-    }
-  }, []);
-
   useEffect(() => {
     if (activeGameId && isSupabaseConfigured) {
       loadAccountsForGame(activeGameId);
+    } else if (!activeGameId) {
+      setAccounts([]);
     }
   }, [activeGameId, loadAccountsForGame]);
-
-  useEffect(() => {
-    if (games.length > 0 && isSupabaseConfigured) {
-      refreshCustomersAndHistory();
-    }
-  }, [games, refreshCustomersAndHistory]);
-
-  const accounts = useMemo(() => {
-    if (isSupabaseConfigured) return supabaseAccounts;
-    return offlineInventory
-      .filter((a) => a.gameId === activeGameId)
-      .sort((a, b) => {
-        const byCreated = a.createdAt.localeCompare(b.createdAt);
-        if (byCreated !== 0) return byCreated;
-        return a.id.localeCompare(b.id);
-      });
-  }, [supabaseAccounts, offlineInventory, activeGameId]);
-
-  const customers = useMemo(() => {
-    if (isSupabaseConfigured) return supabaseCustomers;
-    return deriveCustomersFromAccounts(games, offlineInventory);
-  }, [supabaseCustomers, games, offlineInventory]);
-
-  const appendOfflineHistory = useCallback(
-    (entry: Omit<AssignmentHistoryRecord, 'id' | 'createdAt' | 'gameName'>) => {
-      const gameName = games.find((g) => g.id === entry.gameId)?.name ?? 'Unknown Game';
-      const newEntry: AssignmentHistoryRecord = {
-        ...entry,
-        id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        gameName,
-        createdAt: new Date().toISOString(),
-      };
-      setHistory((prev) => [newEntry, ...prev]);
-    },
-    [games]
-  );
 
   const setActiveGameId = useCallback((gameId: string) => {
     setActiveGameIdState(gameId);
@@ -222,7 +222,8 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
   const addGame = useCallback(
     async (input: CreateGameInput): Promise<Game> => {
       const created = await createGame(input, games);
-      setGames((prev) => [...prev, created]);
+      const updatedGames = [...games, created];
+      setGames(updatedGames);
       setActiveGameIdState(created.id);
       return created;
     },
@@ -231,165 +232,54 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
 
   const createAccount = useCallback(
     async (input: AccountFormInput): Promise<GamingAccountWithMeta> => {
-      const sameGameAccounts = isSupabaseConfigured
-        ? input.gameId === activeGameId
-          ? supabaseAccounts
-          : await fetchAccountsByGame(input.gameId)
-        : offlineInventory.filter((a) => a.gameId === input.gameId);
+      const sameGameAccounts =
+        input.gameId === activeGameId
+          ? accounts
+          : await fetchAccountsByGame(input.gameId);
 
       const created = await createAccountRecord(input, sameGameAccounts);
 
-      if (!isSupabaseConfigured) {
-        setOfflineInventory((prev) => [...prev, created]);
-        appendOfflineHistory({
-          accountId: created.id,
-          accountEmail: created.email,
-          gameId: created.gameId,
-          customerId: null,
-          customerName: null,
-          previousCustomerId: null,
-          previousCustomerName: null,
-          platform: null,
-          accountType: null,
-          action: 'ACCOUNT_CREATED',
-        });
+      if (input.gameId === activeGameId) {
+        await loadAccountsForGame(activeGameId);
       } else {
-        if (input.gameId === activeGameId) {
-          await loadAccountsForGame(activeGameId);
-        } else {
-          setActiveGameIdState(input.gameId);
-        }
-        await refreshCustomersAndHistory();
+        setActiveGameIdState(input.gameId);
       }
+      await refreshCustomersAndHistory();
 
       return created;
     },
-    [
-      activeGameId,
-      supabaseAccounts,
-      offlineInventory,
-      appendOfflineHistory,
-      loadAccountsForGame,
-      refreshCustomersAndHistory,
-    ]
+    [activeGameId, accounts, loadAccountsForGame, refreshCustomersAndHistory]
   );
 
   const updateAccount = useCallback(
     async (accountId: string, input: UpdateAccountInput): Promise<void> => {
-      const target = isSupabaseConfigured
-        ? supabaseAccounts.find((a) => a.id === accountId)
-        : offlineInventory.find((a) => a.id === accountId);
-
+      const target = accounts.find((a) => a.id === accountId);
       if (!target) {
         throw new Error('Account not found.');
       }
 
-      const sameGameAccounts = isSupabaseConfigured
-        ? supabaseAccounts
-        : offlineInventory.filter((a) => a.gameId === target.gameId);
-
-      const updated = await updateAccountRecord(accountId, input, sameGameAccounts);
-
-      if (!isSupabaseConfigured) {
-        setOfflineInventory((prev) =>
-          prev.map((acc) =>
-            acc.id === accountId
-              ? computeAccountMeta({
-                  ...acc,
-                  email: updated.email,
-                  updatedAt: updated.updatedAt,
-                })
-              : acc
-          )
-        );
-        appendOfflineHistory({
-          accountId,
-          accountEmail: updated.email,
-          gameId: target.gameId,
-          customerId: null,
-          customerName: null,
-          previousCustomerId: null,
-          previousCustomerName: null,
-          platform: null,
-          accountType: null,
-          action: 'CREDENTIALS_UPDATED',
-        });
-      } else {
-        await loadAccountsForGame(activeGameId);
-        await refreshCustomersAndHistory();
-      }
+      await updateAccountRecord(accountId, input, accounts);
+      await loadAccountsForGame(activeGameId);
+      await refreshCustomersAndHistory();
     },
-    [
-      supabaseAccounts,
-      offlineInventory,
-      activeGameId,
-      appendOfflineHistory,
-      loadAccountsForGame,
-      refreshCustomersAndHistory,
-    ]
+    [accounts, activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
   );
 
   const deleteAccount = useCallback(
-    async (accountId: string, forceUnassign: boolean): Promise<DeleteAccountResult> => {
-      const target = isSupabaseConfigured
-        ? supabaseAccounts.find((a) => a.id === accountId)
-        : offlineInventory.find((a) => a.id === accountId);
-
-      if (!target) {
-        throw new Error('Account not found.');
-      }
-
-      const result = await deleteAccountRecord(accountId, forceUnassign, target);
+    async (
+      accountId: string,
+      forceUnassign: boolean
+    ): Promise<DeleteAccountResult> => {
+      const result = await deleteAccountRecord(accountId, forceUnassign);
       if (result.status !== 'SUCCESS') {
         return result;
       }
 
-      if (!isSupabaseConfigured) {
-        for (const slot of ACCOUNT_SLOTS) {
-          const occupant = target[slot.key].trim();
-          if (occupant) {
-            appendOfflineHistory({
-              accountId: target.id,
-              accountEmail: target.email,
-              gameId: target.gameId,
-              customerId: null,
-              customerName: null,
-              previousCustomerId: null,
-              previousCustomerName: occupant,
-              platform: slot.platform,
-              accountType: slot.accountType,
-              action: 'UNASSIGNED',
-            });
-          }
-        }
-        appendOfflineHistory({
-          accountId: '',
-          accountEmail: target.email,
-          gameId: target.gameId,
-          customerId: null,
-          customerName: null,
-          previousCustomerId: null,
-          previousCustomerName: null,
-          platform: null,
-          accountType: null,
-          action: 'ACCOUNT_DELETED',
-        });
-        setOfflineInventory((prev) => prev.filter((a) => a.id !== accountId));
-      } else {
-        await loadAccountsForGame(activeGameId);
-        await refreshCustomersAndHistory();
-      }
-
+      await loadAccountsForGame(activeGameId);
+      await refreshCustomersAndHistory();
       return result;
     },
-    [
-      supabaseAccounts,
-      offlineInventory,
-      activeGameId,
-      appendOfflineHistory,
-      loadAccountsForGame,
-      refreshCustomersAndHistory,
-    ]
+    [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
   );
 
   const findFirstAvailableAccount = useCallback(
@@ -398,15 +288,17 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
       platform: PlayStationPlatform,
       accountType: AccountSlotType
     ): Promise<GamingAccountWithMeta | null> => {
-      const gameAccounts = isSupabaseConfigured
-        ? gameId === activeGameId
-          ? supabaseAccounts
-          : await fetchAccountsByGame(gameId)
-        : offlineInventory.filter((a) => a.gameId === gameId);
+      const gameAccounts =
+        gameId === activeGameId ? accounts : await fetchAccountsByGame(gameId);
 
-      return findFirstAvailableAccountForSlot(gameId, platform, accountType, gameAccounts);
+      return findFirstAvailableAccountForSlot(
+        gameId,
+        platform,
+        accountType,
+        gameAccounts
+      );
     },
-    [activeGameId, supabaseAccounts, offlineInventory]
+    [activeGameId, accounts]
   );
 
   const assignAccountSlot = useCallback(
@@ -414,138 +306,79 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
       input: AssignSlotInput,
       targetAccount: GamingAccountWithMeta
     ): Promise<AssignSlotResult> => {
-      const latestAccount = isSupabaseConfigured
-        ? targetAccount
-        : offlineInventory.find((a) => a.id === input.accountId) ?? targetAccount;
-
-      const result = await executeSlotAssignment(input, latestAccount);
+      const result = await executeSlotAssignment(input, targetAccount);
       if (result.status !== 'SUCCESS') {
         return result;
       }
 
-      if (!isSupabaseConfigured) {
-        const slotKey = getSlotKey(input.platform, input.accountType);
-        const cleanName = cleanCustomerDisplayName(input.customerName);
-        const previousCustomer = latestAccount[slotKey].trim() || null;
-
-        setOfflineInventory((prev) =>
-          prev.map((acc) =>
-            acc.id === input.accountId
-              ? computeAccountMeta({
-                  ...acc,
-                  [slotKey]: cleanName,
-                  updatedAt: result.assignedAt,
-                })
-              : acc
-          )
-        );
-
-        appendOfflineHistory({
-          accountId: latestAccount.id,
-          accountEmail: latestAccount.email,
-          gameId: latestAccount.gameId,
-          customerId: null,
-          customerName: cleanName,
-          previousCustomerId: null,
-          previousCustomerName: previousCustomer,
-          platform: input.platform,
-          accountType: input.accountType,
-          action: previousCustomer ? 'REASSIGNED' : 'ASSIGNED',
-        });
-      } else {
-        if (input.gameId === activeGameId) {
-          await loadAccountsForGame(activeGameId);
-        }
-        await refreshCustomersAndHistory();
+      if (input.gameId === activeGameId) {
+        await loadAccountsForGame(activeGameId);
       }
+      await refreshCustomersAndHistory();
 
       return result;
     },
-    [
-      offlineInventory,
-      activeGameId,
-      appendOfflineHistory,
-      loadAccountsForGame,
-      refreshCustomersAndHistory,
-    ]
+    [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
   );
 
   const getAccountsForGame = useCallback(
     async (gameId: string): Promise<GamingAccountWithMeta[]> => {
-      if (!gameId) return [];
-      if (!isSupabaseConfigured) {
-        return offlineInventory.filter((a) => a.gameId === gameId);
-      }
+      if (!gameId || !isSupabaseConfigured) return [];
       if (gameId === activeGameId) {
-        return supabaseAccounts;
+        return accounts;
       }
       return fetchAccountsByGame(gameId);
     },
-    [offlineInventory, activeGameId, supabaseAccounts]
+    [activeGameId, accounts]
   );
 
   const importCsvForGame = useCallback(
     async (params: {
-      gameId: string;
+      gameName: string;
       rows: CsvRowPreview[];
       conflictPolicy: CsvConflictPolicy;
       allowSlotOverwrite: boolean;
       onProgress?: (progress: CsvImportProgress) => void;
     }): Promise<CsvImportSummary> => {
-      const { gameId, rows, conflictPolicy, allowSlotOverwrite, onProgress } = params;
+      const { gameName, rows, conflictPolicy, allowSlotOverwrite, onProgress } = params;
 
-      if (!isSupabaseConfigured) {
-        const existingGameAccounts = offlineInventory.filter((a) => a.gameId === gameId);
-        const output = await runBulkCsvImportOffline({
-          gameId,
-          rows,
-          existingGameAccounts,
-          conflictPolicy,
-          allowSlotOverwrite,
-          onProgress,
-        });
-
-        setOfflineInventory((prev) => [
-          ...prev.filter((a) => a.gameId !== gameId),
-          ...output.nextGameAccounts,
-        ]);
-
-        for (const entry of output.historyEntries) {
-          appendOfflineHistory(entry);
-        }
-
-        return output.summary;
-      }
+      const latestGames = await fetchGames();
+      const existingMatchedGame = findGameByNormalizedName(latestGames, gameName);
 
       const summary = await runBulkCsvImportSupabase({
-        gameId,
+        gameName,
+        existingGame: existingMatchedGame,
         rows,
         conflictPolicy,
         allowSlotOverwrite,
         onProgress,
       });
 
-      if (gameId === activeGameId) {
-        await loadAccountsForGame(activeGameId);
-      }
-      await refreshCustomersAndHistory();
+      const refreshedGames = await fetchGames();
+      setGames(refreshedGames);
+      setActiveGameIdState(summary.game.id);
+
+      await Promise.all([
+        loadAccountsForGame(summary.game.id),
+        refreshCustomersAndHistory(refreshedGames),
+      ]);
 
       return summary;
     },
-    [
-      offlineInventory,
-      activeGameId,
-      appendOfflineHistory,
-      loadAccountsForGame,
-      refreshCustomersAndHistory,
-    ]
+    [loadAccountsForGame, refreshCustomersAndHistory]
   );
 
   const refreshActiveGameAccounts = useCallback(async () => {
-    if (activeGameId && isSupabaseConfigured) {
-      await loadAccountsForGame(activeGameId);
-      await refreshCustomersAndHistory();
+    if (!isSupabaseConfigured) {
+      setError(SUPABASE_CONFIG_ERROR);
+      return;
     }
+    const latestGames = await fetchGames();
+    setGames(latestGames);
+    if (activeGameId) {
+      await loadAccountsForGame(activeGameId);
+    }
+    await refreshCustomersAndHistory(latestGames);
   }, [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]);
 
   const activeGame = games.find((g) => g.id === activeGameId) ?? null;
@@ -562,6 +395,8 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         searchQuery,
         isLoadingGames,
         isLoadingAccounts,
+        isLoadingCustomers,
+        isLoadingHistory,
         error,
         isSupabaseReady: isSupabaseConfigured,
         setActiveGameId,

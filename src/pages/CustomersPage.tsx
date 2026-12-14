@@ -1,10 +1,10 @@
 import React from 'react';
-import { Users } from 'lucide-react';
+import { AlertCircle, Users } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
 import { useAccountsContext } from '../context/AccountsContext';
 
 export function CustomersPage() {
-  const { customers } = useAccountsContext();
+  const { customers, isLoadingCustomers, error, isSupabaseReady } = useAccountsContext();
 
   return (
     <div className="space-y-6">
@@ -12,7 +12,7 @@ export function CustomersPage() {
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-100">Customers</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Normalized customer directory reflecting live slot assignments across all games.
+            Normalized customer directory reflecting live slot assignments across all games in Supabase.
           </p>
         </div>
         <span className="font-mono text-xs tabular-nums text-slate-300">
@@ -20,11 +20,29 @@ export function CustomersPage() {
         </span>
       </div>
 
-      {customers.length === 0 ? (
+      {error ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      ) : null}
+
+      {isLoadingCustomers ? (
+        <div className="space-y-3 rounded-xl border border-[#222834] bg-[#11141A] p-5">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="h-12 animate-pulse rounded-lg bg-[#161A22]" />
+          ))}
+        </div>
+      ) : !isSupabaseReady ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Supabase connection required"
+          description="Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to load customer records."
+        />
+      ) : customers.length === 0 ? (
         <EmptyState
           icon={Users}
           title="No customers assigned yet"
-          description="Assign a PlayStation slot from Quick Assignment to create and track normalized customer records."
+          description="Import a game CSV or assign a PlayStation slot from Quick Assignment to create and track normalized customer records."
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-[#222834] bg-[#11141A]">
@@ -32,6 +50,7 @@ export function CustomersPage() {
             <thead>
               <tr className="border-b border-[#1F2530] bg-[#0D1016] text-xs font-medium text-slate-400">
                 <th className="px-5 py-3">Customer</th>
+                <th className="px-4 py-3">Customer Number</th>
                 <th className="px-4 py-3 text-right">Active Slots</th>
                 <th className="px-5 py-3">Assigned Accounts</th>
               </tr>
@@ -40,7 +59,16 @@ export function CustomersPage() {
               {customers.map((customer) => (
                 <tr key={customer.id} className="hover:bg-[#151922]">
                   <td className="px-5 py-3.5 font-medium text-slate-100 whitespace-nowrap">
-                    {customer.name}
+                    <span dir="auto">{customer.name}</span>
+                  </td>
+                  <td className="px-4 py-3.5 font-mono text-xs tabular-nums whitespace-nowrap">
+                    {customer.phoneNumber ? (
+                      <span dir="ltr" className="text-slate-200">
+                        {customer.phoneNumber}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">—</span>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-emerald-400 whitespace-nowrap">
                     {customer.activeAssignmentsCount}
