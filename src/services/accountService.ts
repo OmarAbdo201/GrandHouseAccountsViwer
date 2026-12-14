@@ -14,9 +14,11 @@ import {
 } from '../types';
 import { cleanCustomerDisplayName, computeAccountMeta } from '../utils/slotMapper';
 import {
+  normalizeEgyptianPhoneNumber,
   validateAccountCreateInput,
   validateAccountUpdateInput,
   validateCustomerName,
+  validateEgyptianPhoneNumber,
 } from '../utils/validators';
 import { encryptAccountCredentials } from './credentialService';
 
@@ -284,12 +286,16 @@ export async function executeSlotAssignment(
     throw new Error(customerError);
   }
 
-  // Phone numbers are verified manually by the admin: no validation and no
-  // normalization. The value is stored exactly as entered.
-  const customerPhone =
-    input.customerPhone && input.customerPhone.length > 0
-      ? input.customerPhone
-      : null;
+  let normalizedPhone: string | null = null;
+  if (input.customerPhone && input.customerPhone.trim().length > 0) {
+    const phoneError = validateEgyptianPhoneNumber(input.customerPhone, {
+      required: false,
+    });
+    if (phoneError) {
+      throw new Error(phoneError);
+    }
+    normalizedPhone = normalizeEgyptianPhoneNumber(input.customerPhone);
+  }
 
   const client = assertSupabaseReady();
   const cleanName = cleanCustomerDisplayName(input.customerName);
@@ -300,7 +306,7 @@ export async function executeSlotAssignment(
     p_platform: input.platform,
     p_account_type: input.accountType,
     p_confirm_overwrite: Boolean(input.confirmOverwrite),
-    p_customer_phone: customerPhone,
+    p_customer_phone: normalizedPhone,
     p_confirm_phone_update: Boolean(input.confirmPhoneUpdate),
   });
 
@@ -334,7 +340,7 @@ export async function executeSlotAssignment(
       status: 'PHONE_CONFLICT',
       customerName: res.customer_name || cleanName,
       existingPhoneNumber: res.existing_phone_number || '',
-      incomingPhoneNumber: res.incoming_phone_number || customerPhone || '',
+      incomingPhoneNumber: res.incoming_phone_number || normalizedPhone || '',
     };
   }
 
@@ -343,7 +349,7 @@ export async function executeSlotAssignment(
     accountId: targetAccount.id,
     accountEmail: targetAccount.email,
     customerName: res.customer_name || cleanName,
-    customerPhone: res.customer_phone ?? customerPhone ?? null,
+    customerPhone: res.customer_phone ?? normalizedPhone ?? null,
     phoneUpdated: Boolean(res.phone_updated),
     assignedAt: new Date().toISOString(),
   };
