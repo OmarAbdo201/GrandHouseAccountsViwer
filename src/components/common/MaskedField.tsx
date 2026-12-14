@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { useRevealTimer } from '../../hooks/useRevealTimer';
@@ -9,7 +9,7 @@ interface MaskedFieldProps {
   label: string;
   /** Called only when user explicitly clicks Reveal or Copy */
   onFetchSecret: () => Promise<string>;
-  /** Reset revealed value when accountId changes */
+  /** Reset revealed value and timers when account or drawer state changes */
   resetKey: string;
   isBackupCodes?: boolean;
   compact?: boolean;
@@ -25,13 +25,37 @@ export function MaskedField({
   const { showToast } = useToast();
   const { isRevealed, secondsLeft, reveal, hide } = useRevealTimer(15);
   const [plaintext, setPlaintext] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isRevealing, setIsRevealing] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Purge temporary plaintext from memory on account switch or auto-hide
+  const isMountedRef = useRef(true);
+  const resetKeyRef = useRef(resetKey);
+  const copyTimeoutRef = useRef<number | null>(null);
+
   useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+        copyTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  // Purge temporary plaintext from memory immediately on account switch or close
+  useEffect(() => {
+    resetKeyRef.current = resetKey;
+    if (copyTimeoutRef.current !== null) {
+      window.clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
+    }
     hide();
     setPlaintext(null);
+    setIsRevealing(false);
+    setIsCopying(false);
+    setCopied(false);
   }, [resetKey, hide]);
 
   useEffect(() => {
@@ -41,33 +65,55 @@ export function MaskedField({
   }, [isRevealed]);
 
   async function handleToggleReveal() {
+    if (isRevealing) return;
+
     if (isRevealed) {
       hide();
       setPlaintext(null);
       return;
     }
 
-    setIsLoading(true);
+    const requestResetKey = resetKey;
+    setIsRevealing(true);
     try {
       const secret = await onFetchSecret();
+      if (!isMountedRef.current || resetKeyRef.current !== requestResetKey) {
+        return;
+      }
       setPlaintext(secret);
       reveal();
-    } catch (err) {
+    } catch {
+      if (!isMountedRef.current || resetKeyRef.current !== requestResetKey) {
+        return;
+      }
       showToast({
         variant: 'error',
         title: `Unable to reveal ${label.toLowerCase()}`,
-        description: err instanceof Error ? err.message : 'Authorization failed.',
+        description: 'Admin authorization failed or credential service is unavailable.',
       });
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current && resetKeyRef.current === requestResetKey) {
+        setIsRevealing(false);
+      }
     }
   }
 
   async function handleCopy() {
-    setIsLoading(true);
+    if (isCopying) return;
+
+    const requestResetKey = resetKey;
+    setIsCopying(true);
     try {
       const secret = plaintext ?? (await onFetchSecret());
+      if (!isMountedRef.current || resetKeyRef.current !== requestResetKey) {
+        return;
+      }
+
       const ok = await copyToClipboard(secret);
+      if (!isMountedRef.current || resetKeyRef.current !== requestResetKey) {
+        return;
+      }
+
       if (ok) {
         setCopied(true);
         showToast({
@@ -75,18 +121,35 @@ export function MaskedField({
           title: `${label} copied`,
           description: 'Copied to clipboard securely.',
         });
-        window.setTimeout(() => setCopied(false), 1800);
+        if (copyTimeoutRef.current !== null) {
+          window.clearTimeout(copyTimeoutRef.current);
+        }
+        copyTimeoutRef.current = window.setTimeout(() => {
+          if (isMountedRef.current) {
+            setCopied(false);
+          }
+          copyTimeoutRef.current = null;
+        }, 1800);
       } else {
-        throw new Error('Clipboard permission denied.');
+        showToast({
+          variant: 'error',
+          title: `Failed to copy ${label.toLowerCase()}`,
+          description: 'Clipboard access was denied or unavailable.',
+        });
       }
-    } catch (err) {
+    } catch {
+      if (!isMountedRef.current || resetKeyRef.current !== requestResetKey) {
+        return;
+      }
       showToast({
         variant: 'error',
         title: `Failed to copy ${label.toLowerCase()}`,
-        description: err instanceof Error ? err.message : 'Could not access clipboard.',
+        description: 'Could not retrieve credential for clipboard copy.',
       });
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current && resetKeyRef.current === requestResetKey) {
+        setIsCopying(false);
+      }
     }
   }
 
@@ -110,12 +173,12 @@ export function MaskedField({
         <button
           type="button"
           onClick={handleToggleReveal}
-          disabled={isLoading}
+          disabled={isRevealing}
           title={isRevealed ? `Hide ${label}` : `Reveal ${label} for 15s`}
           aria-label={isRevealed ? `Hide ${label}` : `Reveal ${label}`}
           className="rounded p-1 text-slate-400 transition-colors hover:bg-[#1E2430] hover:text-slate-100 disabled:opacity-50"
         >
-          {isLoading ? (
+          {isRevealing ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : isRevealed ? (
             <EyeOff className="h-3.5 w-3.5" />
@@ -127,12 +190,14 @@ export function MaskedField({
         <button
           type="button"
           onClick={handleCopy}
-          disabled={isLoading}
+          disabled={isCopying}
           title={`Copy ${label}`}
           aria-label={`Copy ${label}`}
           className="rounded p-1 text-slate-400 transition-colors hover:bg-[#1E2430] hover:text-slate-100 disabled:opacity-50"
         >
-          {copied ? (
+          {isCopying ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : copied ? (
             <Check className="h-3.5 w-3.5 text-emerald-400" />
           ) : (
             <Copy className="h-3.5 w-3.5" />
@@ -157,10 +222,10 @@ export function MaskedField({
           <button
             type="button"
             onClick={handleToggleReveal}
-            disabled={isLoading}
+            disabled={isRevealing}
             className="inline-flex items-center gap-1 rounded-md border border-[#262D3A] bg-[#141820] px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:bg-[#1B212C] hover:text-slate-100 disabled:opacity-50 whitespace-nowrap"
           >
-            {isLoading ? (
+            {isRevealing ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : isRevealed ? (
               <EyeOff className="h-3 w-3" />
@@ -172,10 +237,12 @@ export function MaskedField({
           <button
             type="button"
             onClick={handleCopy}
-            disabled={isLoading}
+            disabled={isCopying}
             className="inline-flex items-center gap-1 rounded-md border border-[#262D3A] bg-[#141820] px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:bg-[#1B212C] hover:text-slate-100 disabled:opacity-50 whitespace-nowrap"
           >
-            {copied ? (
+            {isCopying ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : copied ? (
               <Check className="h-3 w-3 text-emerald-400" />
             ) : (
               <Copy className="h-3 w-3" />

@@ -2,7 +2,7 @@ import React from 'react';
 import { Copy, Pencil, Trash2, UserPlus, X } from 'lucide-react';
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
 import { useToast } from '../../context/ToastContext';
-import { decryptAccountCredentials } from '../../services/credentialService';
+import { decryptAccountCredentialField } from '../../services/credentialService';
 import {
   AccountSlotType,
   GamingAccountWithMeta,
@@ -111,20 +111,18 @@ export function AccountDrawer({
             <MaskedField
               label="Password"
               resetKey={account.id}
-              onFetchSecret={async () => {
-                const creds = await decryptAccountCredentials(account.id);
-                return creds.password;
-              }}
+              onFetchSecret={() =>
+                decryptAccountCredentialField(account.id, 'password')
+              }
             />
 
             <MaskedField
               label="Backup Codes"
               resetKey={account.id}
               isBackupCodes
-              onFetchSecret={async () => {
-                const creds = await decryptAccountCredentials(account.id);
-                return creds.backup_codes;
-              }}
+              onFetchSecret={() =>
+                decryptAccountCredentialField(account.id, 'backup_codes')
+              }
             />
           </section>
 
@@ -148,6 +146,9 @@ export function AccountDrawer({
                     {group.slots.map((slot) => {
                       const occupant = account[slot.key].trim();
                       const isOccupied = occupant.length > 0;
+                      const occupantPhone = isOccupied
+                        ? account.slotPhones?.[slot.key]?.trim() || null
+                        : null;
                       return (
                         <div
                           key={slot.key}
@@ -158,12 +159,21 @@ export function AccountDrawer({
                               {slot.accountType}
                             </p>
                             <p
+                              dir="auto"
                               className={`truncate text-xs font-medium ${
                                 isOccupied ? 'text-slate-100' : 'text-emerald-400'
                               }`}
                             >
                               {isOccupied ? occupant : 'Available'}
                             </p>
+                            {occupantPhone ? (
+                              <p
+                                dir="ltr"
+                                className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-slate-400"
+                              >
+                                {occupantPhone}
+                              </p>
+                            ) : null}
                           </div>
 
                           {!isOccupied ? (

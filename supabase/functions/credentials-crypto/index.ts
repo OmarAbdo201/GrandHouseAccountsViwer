@@ -138,11 +138,30 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (body.action === 'decrypt' && body.accountId) {
+    if (body.action === 'decrypt' && typeof body.accountId === 'string' && body.accountId.trim()) {
+      const requestedField = body.field;
+      if (
+        requestedField !== undefined &&
+        requestedField !== 'password' &&
+        requestedField !== 'backup_codes'
+      ) {
+        return new Response(JSON.stringify({ error: 'Invalid credential field' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const selectColumns =
+        requestedField === 'password'
+          ? 'password_encrypted'
+          : requestedField === 'backup_codes'
+          ? 'backup_codes_encrypted'
+          : 'password_encrypted, backup_codes_encrypted';
+
       const { data: account, error: fetchError } = await adminClient
         .from('gaming_accounts')
-        .select('password_encrypted, backup_codes_encrypted')
-        .eq('id', body.accountId)
+        .select(selectColumns)
+        .eq('id', body.accountId.trim())
         .single();
 
       if (fetchError || !account) {
@@ -152,8 +171,32 @@ Deno.serve(async (req) => {
         });
       }
 
-      const password = await decryptText(account.password_encrypted, aesKey);
-      const backup_codes = await decryptText(account.backup_codes_encrypted, aesKey);
+      if (requestedField === 'password') {
+        const password = await decryptText(
+          (account as { password_encrypted: string }).password_encrypted,
+          aesKey
+        );
+        return new Response(JSON.stringify({ password }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (requestedField === 'backup_codes') {
+        const backup_codes = await decryptText(
+          (account as { backup_codes_encrypted: string }).backup_codes_encrypted,
+          aesKey
+        );
+        return new Response(JSON.stringify({ backup_codes }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const fullRow = account as {
+        password_encrypted: string;
+        backup_codes_encrypted: string;
+      };
+      const password = await decryptText(fullRow.password_encrypted, aesKey);
+      const backup_codes = await decryptText(fullRow.backup_codes_encrypted, aesKey);
 
       return new Response(JSON.stringify({ password, backup_codes }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

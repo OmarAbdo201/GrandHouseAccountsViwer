@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Eye, Pencil, Trash2, UserPlus } 
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
 import { useToast } from '../../context/ToastContext';
 import { AccountSortField, SortDirection } from '../../hooks/useAccountsQuery';
-import { decryptAccountCredentials } from '../../services/credentialService';
+import { decryptAccountCredentialField } from '../../services/credentialService';
 import {
   AccountAvailabilityStatus,
   AccountSlotType,
@@ -168,10 +168,9 @@ export function AccountsTable({
                     label="Password"
                     resetKey={account.id}
                     compact
-                    onFetchSecret={async () => {
-                      const creds = await decryptAccountCredentials(account.id);
-                      return creds.password;
-                    }}
+                    onFetchSecret={() =>
+                      decryptAccountCredentialField(account.id, 'password')
+                    }
                   />
                 </td>
 
@@ -181,10 +180,9 @@ export function AccountsTable({
                     label="Backup Codes"
                     resetKey={account.id}
                     compact
-                    onFetchSecret={async () => {
-                      const creds = await decryptAccountCredentials(account.id);
-                      return creds.backup_codes;
-                    }}
+                    onFetchSecret={() =>
+                      decryptAccountCredentialField(account.id, 'backup_codes')
+                    }
                   />
                 </td>
 
@@ -193,6 +191,7 @@ export function AccountsTable({
                   <td key={slot.key} className="px-2.5 py-3 whitespace-nowrap">
                     <SlotCell
                       customerName={account[slot.key]}
+                      customerPhone={account.slotPhones?.[slot.key] ?? null}
                       platform={slot.platform}
                       accountType={slot.accountType}
                       onSelectOpenSlot={() =>
