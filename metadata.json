@@ -1,0 +1,6 @@
+{
+  "name": "PlayVault Admin — Gaming Accounts Management",
+  "description": "Centralized PlayStation gaming accounts, six-slot customer assignment, and audit inventory dashboard powered by Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
