@@ -37,12 +37,12 @@ export function SettingsPage() {
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Latest Migration</span>
               <span className="font-mono text-slate-200">
-                supabase/migrations/008_private_access_attempts.sql
+                supabase/migrations/009_remove_private_access.sql
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Edge Functions</span>
-              <span className="font-mono text-slate-200">private-access (auth only)</span>
+              <span className="font-mono text-slate-200">None — Supabase Auth login</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Active Games Loaded</span>
