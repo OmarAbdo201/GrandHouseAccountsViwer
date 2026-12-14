@@ -8,9 +8,11 @@ import {
   History,
   Settings,
   Shield,
+  Lock,
   X,
 } from 'lucide-react';
 import { useAccountsContext } from '../../context/AccountsContext';
+import { supabase } from '../../lib/supabase';
 
 interface SidebarProps {
   isOpenMobile: boolean;
@@ -110,9 +112,19 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
         </div>
       </nav>
 
-      {/* Footer note */}
-      <div className="border-t border-[#1F2530] px-5 py-3.5 text-xs text-slate-500">
-        PlayStation Account Vault
+      {/* Footer: lock the private dashboard (ends the Supabase session) */}
+      <div className="border-t border-[#1F2530] px-3 py-3">
+        <button
+          type="button"
+          onClick={() => supabase?.auth.signOut()}
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-400 transition-colors hover:bg-[#131720] hover:text-slate-200"
+        >
+          <Lock className="h-4 w-4" />
+          Lock Dashboard
+        </button>
+        <p className="px-2.5 pt-1 text-xs text-slate-500">
+          PlayStation Account Vault
+        </p>
       </div>
     </div>
   );
