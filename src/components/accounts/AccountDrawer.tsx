@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, UserPlus, X } from 'lucide-react';
+import { Copy, Pencil, Trash2, UserPlus, X } from 'lucide-react';
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
 import { useToast } from '../../context/ToastContext';
 import { decryptAccountCredentials } from '../../services/credentialService';
@@ -15,6 +15,8 @@ interface AccountDrawerProps {
   account: GamingAccountWithMeta | null;
   gameName?: string;
   onClose: () => void;
+  onEditAccount?: (account: GamingAccountWithMeta) => void;
+  onDeleteAccount?: (account: GamingAccountWithMeta) => void;
   onAssignSlot: (
     account: GamingAccountWithMeta,
     platform?: PlayStationPlatform,
@@ -26,6 +28,8 @@ export function AccountDrawer({
   account,
   gameName,
   onClose,
+  onEditAccount,
+  onDeleteAccount,
   onAssignSlot,
 }: AccountDrawerProps) {
   const { showToast } = useToast();
@@ -185,6 +189,20 @@ export function AccountDrawer({
           {/* Metadata */}
           <section className="rounded-xl border border-[#222834] bg-[#0B0E13] p-4 text-xs">
             <div className="flex items-center justify-between py-1">
+              <span className="text-slate-500">Availability</span>
+              <span
+                className={`font-medium capitalize ${
+                  account.availabilityStatus === 'available'
+                    ? 'text-emerald-400'
+                    : account.availabilityStatus === 'partial'
+                    ? 'text-sky-400'
+                    : 'text-amber-400'
+                }`}
+              >
+                {account.availabilityStatus} ({account.availableSlotsCount}/6 open)
+              </span>
+            </div>
+            <div className="flex items-center justify-between py-1">
               <span className="text-slate-500">Account ID</span>
               <span className="font-mono text-slate-300">{account.id}</span>
             </div>
@@ -204,14 +222,35 @@ export function AccountDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-[#1F2530] px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-[#262D3A] px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-[#1A202B] whitespace-nowrap"
-          >
-            Close
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F2530] px-6 py-4">
+          <div className="flex items-center gap-2">
+            {onEditAccount ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEditAccount(account);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1E2430] whitespace-nowrap"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit</span>
+              </button>
+            ) : null}
+            {onDeleteAccount ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onDeleteAccount(account);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/20 whitespace-nowrap"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => onAssignSlot(account)}

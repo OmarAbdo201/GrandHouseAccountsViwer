@@ -1,26 +1,41 @@
 import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, UserPlus } from 'lucide-react';
-import { useAccountsContext } from '../context/AccountsContext';
-import { EmptyState } from '../components/common/EmptyState';
+import { ArrowLeft } from 'lucide-react';
+import { AssignAccountForm } from '../components/assign/AssignAccountForm';
+import { AccountSlotType, PlayStationPlatform } from '../types';
 
 export function AssignAccountPage() {
   const [searchParams] = useSearchParams();
-  const { activeGame, accounts } = useAccountsContext();
 
-  const preselectedAccountId = searchParams.get('accountId');
-  const preselectedPlatform = searchParams.get('platform');
-  const preselectedType = searchParams.get('type');
-  const preselectedAccount = accounts.find((a) => a.id === preselectedAccountId) ?? null;
+  const gameIdParam = searchParams.get('gameId') ?? undefined;
+  const platformParam = searchParams.get('platform');
+  const typeParam = searchParams.get('type');
+
+  const initialPlatform =
+    platformParam === PlayStationPlatform.PS4
+      ? PlayStationPlatform.PS4
+      : platformParam === PlayStationPlatform.PS5
+      ? PlayStationPlatform.PS5
+      : undefined;
+
+  const initialAccountType =
+    typeParam === AccountSlotType.SECONDARY
+      ? AccountSlotType.SECONDARY
+      : typeParam === AccountSlotType.OFFLINE
+      ? AccountSlotType.OFFLINE
+      : typeParam === AccountSlotType.PRIMARY
+      ? AccountSlotType.PRIMARY
+      : undefined;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#222834] bg-[#11141A] p-6">
         <div>
-          <h2 className="font-display text-lg font-semibold text-slate-100">Assign Account</h2>
+          <h2 className="font-display text-lg font-semibold text-slate-100">
+            Quick Customer Assignment
+          </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Dedicated 6-slot customer assignment workflow for{' '}
-            <span className="text-slate-200">{activeGame?.name ?? 'selected game'}</span>.
+            Automatically locate the first available PlayStation account matching a customer request and assign the slot atomically.
           </p>
         </div>
 
@@ -33,22 +48,10 @@ export function AssignAccountPage() {
         </Link>
       </div>
 
-      {preselectedAccount ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-5 py-4 text-sm text-slate-200">
-          Pre-selected account:{' '}
-          <span className="font-mono text-emerald-300">{preselectedAccount.email}</span>
-          {preselectedPlatform && preselectedType ? (
-            <span className="ml-2 text-slate-400">
-              ({preselectedPlatform} · {preselectedType})
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
-      <EmptyState
-        icon={UserPlus}
-        title="Assignment Workflow Ready for Phase 5"
-        description="Phase 5 will wire the interactive account picker, 15-second auto-masked credential panel, 2×3 PS5/PS4 slot matrix, and overwrite confirmation guard."
+      <AssignAccountForm
+        initialGameId={gameIdParam}
+        initialPlatform={initialPlatform}
+        initialAccountType={initialAccountType}
       />
     </div>
   );

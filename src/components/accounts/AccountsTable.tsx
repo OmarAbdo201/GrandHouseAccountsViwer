@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Eye, UserPlus } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Eye, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
 import { useToast } from '../../context/ToastContext';
 import { AccountSortField, SortDirection } from '../../hooks/useAccountsQuery';
@@ -20,6 +20,8 @@ interface AccountsTableProps {
   sortDirection: SortDirection;
   onSort: (field: AccountSortField) => void;
   onViewAccount: (account: GamingAccountWithMeta) => void;
+  onEditAccount?: (account: GamingAccountWithMeta) => void;
+  onDeleteAccount?: (account: GamingAccountWithMeta) => void;
   onAssignSlot: (
     account: GamingAccountWithMeta,
     platform?: PlayStationPlatform,
@@ -61,6 +63,8 @@ export function AccountsTable({
   sortDirection,
   onSort,
   onViewAccount,
+  onEditAccount,
+  onDeleteAccount,
   onAssignSlot,
 }: AccountsTableProps) {
   const { showToast } = useToast();
@@ -222,6 +226,18 @@ export function AccountsTable({
                       <Eye className="h-3.5 w-3.5" />
                       <span>View</span>
                     </button>
+                    {onEditAccount ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditAccount(account)}
+                        title="Edit account"
+                        aria-label={`Edit ${account.email}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#262D3A] bg-[#161A22] px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:bg-[#1E2430] hover:text-slate-100 whitespace-nowrap"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => onAssignSlot(account)}
@@ -230,6 +246,17 @@ export function AccountsTable({
                       <UserPlus className="h-3.5 w-3.5" />
                       <span>Assign</span>
                     </button>
+                    {onDeleteAccount ? (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAccount(account)}
+                        title="Delete account"
+                        aria-label={`Delete ${account.email}`}
+                        className="inline-flex items-center rounded-md border border-red-500/25 bg-red-500/5 p-1.5 text-red-400 transition-colors hover:bg-red-500/15 hover:text-red-300"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                 </td>
               </tr>

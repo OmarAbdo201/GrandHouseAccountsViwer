@@ -112,10 +112,28 @@ Deno.serve(async (req) => {
     const aesKey = await getAesKey();
 
     if (body.action === 'encrypt') {
-      const passwordEncrypted = await encryptText(String(body.password ?? ''), aesKey);
-      const backupCodesEncrypted = await encryptText(String(body.backup_codes ?? ''), aesKey);
+      const rawPassword = typeof body.password === 'string' ? body.password : '';
+      const rawBackupCodes = typeof body.backup_codes === 'string' ? body.backup_codes : '';
+
+      if (!rawPassword.trim() && !rawBackupCodes.trim()) {
+        return new Response(
+          JSON.stringify({ error: 'At least one non-empty credential field is required.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const passwordEncrypted = rawPassword.trim()
+        ? await encryptText(rawPassword, aesKey)
+        : null;
+      const backupCodesEncrypted = rawBackupCodes.trim()
+        ? await encryptText(rawBackupCodes, aesKey)
+        : null;
+
       return new Response(
-        JSON.stringify({ password_encrypted: passwordEncrypted, backup_codes_encrypted: backupCodesEncrypted }),
+        JSON.stringify({
+          password_encrypted: passwordEncrypted,
+          backup_codes_encrypted: backupCodesEncrypted,
+        }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }

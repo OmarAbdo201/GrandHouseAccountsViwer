@@ -116,7 +116,8 @@ export async function fetchAccountsByGame(gameId: string): Promise<GamingAccount
     `
     )
     .eq('game_id', gameId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
 
   if (error) {
     throw new Error(error.message);

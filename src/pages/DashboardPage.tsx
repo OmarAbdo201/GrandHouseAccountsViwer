@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Database, Search } from 'lucide-react';
+import { AlertCircle, ArrowRight, Database, Plus, Search } from 'lucide-react';
 import { AccountDrawer } from '../components/accounts/AccountDrawer';
+import { AccountFormModal } from '../components/accounts/AccountFormModal';
 import { AccountsTable } from '../components/accounts/AccountsTable';
+import { DeleteAccountModal } from '../components/accounts/DeleteAccountModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { Pagination } from '../components/common/Pagination';
 import { StatCard } from '../components/common/StatCard';
 import { GameSelector } from '../components/games/GameSelector';
 import { useAccountsContext } from '../context/AccountsContext';
+import { useToast } from '../context/ToastContext';
 import { useAccountsQuery } from '../hooks/useAccountsQuery';
 import { useAccountStats } from '../hooks/useAccountStats';
 import {
@@ -29,6 +32,7 @@ const AVAILABILITY_FILTERS: Array<{
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const {
     games,
     activeGameId,
@@ -42,12 +46,21 @@ export function DashboardPage() {
     isSupabaseReady,
     setActiveGameId,
     addGame,
+    createAccount,
+    updateAccount,
+    deleteAccount,
   } = useAccountsContext();
 
   const [availabilityFilter, setAvailabilityFilter] = useState<
     AccountAvailabilityStatus | 'all'
   >('all');
   const [selectedAccount, setSelectedAccount] = useState<GamingAccountWithMeta | null>(null);
+  const [formState, setFormState] = useState<{
+    isOpen: boolean;
+    mode: 'create' | 'edit';
+    target: GamingAccountWithMeta | null;
+  }>({ isOpen: false, mode: 'create', target: null });
+  const [accountToDelete, setAccountToDelete] = useState<GamingAccountWithMeta | null>(null);
 
   const stats = useAccountStats(accounts);
   const {
@@ -83,6 +96,46 @@ export function DashboardPage() {
     if (accountType) params.set('type', accountType);
     setSelectedAccount(null);
     navigate(`/assign?${params.toString()}`);
+  }
+
+  async function handleCreateAccount(input: {
+    gameId: string;
+    email: string;
+    password: string;
+    backup_codes: string;
+  }) {
+    const created = await createAccount(input);
+    showToast({
+      variant: 'success',
+      title: 'Account created',
+      description: `${created.email} encrypted and saved.`,
+    });
+  }
+
+  async function handleUpdateAccount(
+    accountId: string,
+    input: { email: string; password?: string; backup_codes?: string }
+  ) {
+    await updateAccount(accountId, input);
+    showToast({
+      variant: 'success',
+      title: 'Account updated',
+      description: `${input.email} credentials updated.`,
+    });
+  }
+
+  async function handleConfirmDelete(accountId: string, forceUnassign: boolean) {
+    const res = await deleteAccount(accountId, forceUnassign);
+    if (res.status === 'ACTIVE_ASSIGNMENTS_EXIST') {
+      throw new Error(
+        `This account still has ${res.activeCount} active assignments. Confirm clearing active slots first.`
+      );
+    }
+    showToast({
+      variant: 'success',
+      title: 'Account deleted',
+      description: 'Account removed while preserving audit history.',
+    });
   }
 
   return (
@@ -163,7 +216,7 @@ export function DashboardPage() {
         </div>
       ) : null}
 
-      {/* Phase 3 Full 6-Slot Accounts Table */}
+      {/* Accounts Table */}
       <section className="rounded-xl border border-[#222834] bg-[#11141A]">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2530] px-5 py-4">
           <div>
@@ -176,7 +229,6 @@ export function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Availability Filter Segmented Control */}
             <div className="flex items-center gap-1 rounded-lg border border-[#222834] bg-[#0B0E13] p-1">
               {AVAILABILITY_FILTERS.map((opt) => {
                 const active = availabilityFilter === opt.value;
@@ -197,12 +249,14 @@ export function DashboardPage() {
               })}
             </div>
 
-            <Link
-              to="/accounts"
-              className="rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1C222D] whitespace-nowrap"
+            <button
+              type="button"
+              onClick={() => setFormState({ isOpen: true, mode: 'create', target: null })}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1C222D] whitespace-nowrap"
             >
-              Manage Accounts
-            </Link>
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Account</span>
+            </button>
           </div>
         </div>
 
@@ -224,10 +278,12 @@ export function DashboardPage() {
               description={
                 searchQuery || availabilityFilter !== 'all'
                   ? `No accounts matched your current search or filter in ${activeGame?.name ?? 'this game'}.`
-                  : `Add your first PlayStation account or import a 9-column CSV file for ${activeGame?.name ?? 'this game'}.`
+                  : `Add your first PlayStation account for ${activeGame?.name ?? 'this game'}.`
               }
               actionLabel={
-                searchQuery || availabilityFilter !== 'all' ? 'Reset Filters' : undefined
+                searchQuery || availabilityFilter !== 'all'
+                  ? 'Reset Filters'
+                  : 'Add Account'
               }
               onAction={
                 searchQuery || availabilityFilter !== 'all'
@@ -235,7 +291,7 @@ export function DashboardPage() {
                       setSearchQuery('');
                       setAvailabilityFilter('all');
                     }
-                  : undefined
+                  : () => setFormState({ isOpen: true, mode: 'create', target: null })
               }
             />
           </div>
@@ -247,6 +303,10 @@ export function DashboardPage() {
               sortDirection={sortDirection}
               onSort={toggleSort}
               onViewAccount={setSelectedAccount}
+              onEditAccount={(account) =>
+                setFormState({ isOpen: true, mode: 'edit', target: account })
+              }
+              onDeleteAccount={setAccountToDelete}
               onAssignSlot={handleAssignSlot}
             />
 
@@ -265,7 +325,29 @@ export function DashboardPage() {
         account={selectedAccount}
         gameName={activeGame?.name}
         onClose={() => setSelectedAccount(null)}
+        onEditAccount={(account) =>
+          setFormState({ isOpen: true, mode: 'edit', target: account })
+        }
+        onDeleteAccount={setAccountToDelete}
         onAssignSlot={handleAssignSlot}
+      />
+
+      <AccountFormModal
+        isOpen={formState.isOpen}
+        mode={formState.mode}
+        games={games}
+        defaultGameId={activeGameId}
+        initialAccount={formState.target}
+        onClose={() => setFormState({ isOpen: false, mode: 'create', target: null })}
+        onCreate={handleCreateAccount}
+        onUpdate={handleUpdateAccount}
+      />
+
+      <DeleteAccountModal
+        account={accountToDelete}
+        gameName={games.find((g) => g.id === accountToDelete?.gameId)?.name}
+        onClose={() => setAccountToDelete(null)}
+        onConfirmDelete={handleConfirmDelete}
       />
     </div>
   );
