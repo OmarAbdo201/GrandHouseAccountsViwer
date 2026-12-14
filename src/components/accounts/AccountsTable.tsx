@@ -11,6 +11,7 @@ import {
   PlayStationPlatform,
 } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
+import { getSlotCustomerPhone } from '../../utils/slotMapper';
 import { MaskedField } from '../common/MaskedField';
 import { SlotCell } from './SlotCell';
 
@@ -191,7 +192,11 @@ export function AccountsTable({
                   <td key={slot.key} className="px-2.5 py-3 whitespace-nowrap">
                     <SlotCell
                       customerName={account[slot.key]}
-                      customerPhone={account.slotPhones?.[slot.key] ?? null}
+                      customerPhone={getSlotCustomerPhone(
+                        account,
+                        slot.platform,
+                        slot.accountType
+                      )}
                       platform={slot.platform}
                       accountType={slot.accountType}
                       onSelectOpenSlot={() =>

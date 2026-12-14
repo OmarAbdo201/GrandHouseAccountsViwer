@@ -57,7 +57,9 @@ export interface AssignSlotInput {
   gameId: string;
   accountId: string;
   customerName: string;
+  customerPhone?: string;
   platform: PlayStationPlatform;
   accountType: AccountSlotType;
   confirmOverwrite?: boolean;
+  confirmPhoneUpdate?: boolean;
 }

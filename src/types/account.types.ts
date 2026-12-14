@@ -1,3 +1,5 @@
+import { AccountSlotType, PlayStationPlatform } from './assignment.types';
+
 export type AccountAvailabilityStatus = 'available' | 'partial' | 'full';
 
 export interface AccountSlots {
@@ -7,6 +9,18 @@ export interface AccountSlots {
   ps4_primary_account_name: string;
   ps4_secondary_account_name: string;
   ps4_offline_account_name: string;
+}
+
+export interface AccountSlotAssignment {
+  id: string;
+  customerId: string;
+  platform: PlayStationPlatform;
+  accountType: AccountSlotType;
+  customer: {
+    id: string;
+    name: string;
+    phoneNumber: string | null;
+  };
 }
 
 export interface GamingAccount extends AccountSlots {
@@ -25,6 +39,7 @@ export interface GamingAccountWithMeta extends GamingAccount {
   occupiedSlotsCount: number;
   availableSlotsCount: number;
   availabilityStatus: AccountAvailabilityStatus;
+  assignments: AccountSlotAssignment[];
 }
 
 export interface AccountFormInput {

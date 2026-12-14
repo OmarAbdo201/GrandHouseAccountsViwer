@@ -9,6 +9,7 @@ import {
   PlayStationPlatform,
 } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
+import { getSlotCustomerPhone } from '../../utils/slotMapper';
 import { MaskedField } from '../common/MaskedField';
 
 interface AccountDrawerProps {
@@ -147,7 +148,7 @@ export function AccountDrawer({
                       const occupant = account[slot.key].trim();
                       const isOccupied = occupant.length > 0;
                       const occupantPhone = isOccupied
-                        ? account.slotPhones?.[slot.key]?.trim() || null
+                        ? getSlotCustomerPhone(account, slot.platform, slot.accountType)
                         : null;
                       return (
                         <div

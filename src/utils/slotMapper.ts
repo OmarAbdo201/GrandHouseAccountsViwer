@@ -1,6 +1,7 @@
 import { ACCOUNT_SLOTS, SLOT_KEY_MAP } from '../config/slots.config';
 import {
   AccountAvailabilityStatus,
+  AccountSlotAssignment,
   AccountSlotKey,
   AccountSlotType,
   DashboardStats,
@@ -24,7 +25,21 @@ export function cleanCustomerDisplayName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
 }
 
-export function computeAccountMeta(account: GamingAccount): GamingAccountWithMeta {
+export function getSlotCustomerPhone(
+  account: GamingAccountWithMeta,
+  platform: PlayStationPlatform,
+  accountType: AccountSlotType
+): string | null {
+  const matched = account.assignments.find(
+    (a) => a.platform === platform && a.accountType === accountType
+  );
+  return matched?.customer.phoneNumber?.trim() || null;
+}
+
+export function computeAccountMeta(
+  account: GamingAccount,
+  assignments: AccountSlotAssignment[] = []
+): GamingAccountWithMeta {
   const occupiedSlotsCount = ACCOUNT_SLOTS.reduce((count, slot) => {
     return account[slot.key].trim().length > 0 ? count + 1 : count;
   }, 0);
@@ -43,6 +58,7 @@ export function computeAccountMeta(account: GamingAccount): GamingAccountWithMet
     occupiedSlotsCount,
     availableSlotsCount,
     availabilityStatus,
+    assignments,
   };
 }
 

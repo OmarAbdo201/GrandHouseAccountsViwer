@@ -269,6 +269,7 @@ export async function findFirstAvailableAccountForSlot(
         : occupiedCount === ACCOUNT_SLOTS.length
         ? 'full'
         : 'partial',
+    assignments: [],
   };
 }
 
@@ -360,6 +361,24 @@ export async function fetchCustomersDirectory(
   const client = assertSupabaseReady();
   const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
 
+  interface SupabaseCustomerRow {
+    id: string;
+    name: string;
+    normalized_name: string;
+    phone_number: string | null;
+    created_at: string;
+    assignments: Array<{
+      id: string;
+      platform: PlayStationPlatform;
+      account_type: AccountSlotType;
+      created_at: string;
+      gaming_accounts:
+        | { id: string; email: string; game_id: string }
+        | { id: string; email: string; game_id: string }[]
+        | null;
+    }> | null;
+  }
+
   const { data, error } = await client
     .from('customers')
     .select(
@@ -382,31 +401,14 @@ export async function fetchCustomersDirectory(
       )
     `
     )
-    .order('name', { ascending: true });
+    .order('name', { ascending: true })
+    .returns<SupabaseCustomerRow[]>();
 
   if (error) {
     throw new Error(error.message);
   }
 
-  interface SupabaseCustomerRow {
-    id: string;
-    name: string;
-    normalized_name: string;
-    phone_number: string | null;
-    created_at: string;
-    assignments: Array<{
-      id: string;
-      platform: PlayStationPlatform;
-      account_type: AccountSlotType;
-      created_at: string;
-      gaming_accounts:
-        | { id: string; email: string; game_id: string }
-        | { id: string; email: string; game_id: string }[]
-        | null;
-    }> | null;
-  }
-
-  return ((data ?? []) as unknown as SupabaseCustomerRow[]).map((row) => {
+  return (data ?? []).map((row) => {
     const details: CustomerAssignmentDetail[] = [];
 
     for (const a of row.assignments ?? []) {
@@ -445,6 +447,21 @@ export async function fetchAssignmentHistory(
   const client = assertSupabaseReady();
   const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
 
+  interface HistoryRow {
+    id: string;
+    account_id: string | null;
+    account_email_snapshot: string;
+    game_id: string;
+    customer_id: string | null;
+    previous_customer_id: string | null;
+    platform: PlayStationPlatform | null;
+    account_type: AccountSlotType | null;
+    action: AssignmentHistoryRecord['action'];
+    created_at: string;
+    customer: { name: string } | { name: string }[] | null;
+    previous_customer: { name: string } | { name: string }[] | null;
+  }
+
   const { data, error } = await client
     .from('assignment_history')
     .select(
@@ -459,39 +476,19 @@ export async function fetchAssignmentHistory(
       account_type,
       action,
       created_at,
-      customer:customers!assignment_history_customer_id_fkey ( name, phone_number ),
-      previous_customer:customers!assignment_history_previous_customer_id_fkey ( name, phone_number )
+      customer:customers!assignment_history_customer_id_fkey ( name ),
+      previous_customer:customers!assignment_history_previous_customer_id_fkey ( name )
     `
     )
     .order('created_at', { ascending: false })
-    .limit(200);
+    .limit(200)
+    .returns<HistoryRow[]>();
 
   if (error) {
     throw new Error(error.message);
   }
 
-  interface HistoryRow {
-    id: string;
-    account_id: string | null;
-    account_email_snapshot: string;
-    game_id: string;
-    customer_id: string | null;
-    previous_customer_id: string | null;
-    platform: PlayStationPlatform | null;
-    account_type: AccountSlotType | null;
-    action: AssignmentHistoryRecord['action'];
-    created_at: string;
-    customer:
-      | { name: string; phone_number?: string | null }
-      | { name: string; phone_number?: string | null }[]
-      | null;
-    previous_customer:
-      | { name: string; phone_number?: string | null }
-      | { name: string; phone_number?: string | null }[]
-      | null;
-  }
-
-  return ((data ?? []) as unknown as HistoryRow[]).map((row) => {
+  return (data ?? []).map((row) => {
     const cust = Array.isArray(row.customer) ? row.customer[0] : row.customer;
     const prevCust = Array.isArray(row.previous_customer)
       ? row.previous_customer[0]
@@ -505,10 +502,8 @@ export async function fetchAssignmentHistory(
       gameName: gameNameMap.get(row.game_id) ?? 'Unknown Game',
       customerId: row.customer_id,
       customerName: cust?.name ?? null,
-      customerPhone: cust?.phone_number ?? null,
       previousCustomerId: row.previous_customer_id,
       previousCustomerName: prevCust?.name ?? null,
-      previousCustomerPhone: prevCust?.phone_number ?? null,
       platform: row.platform,
       accountType: row.account_type,
       action: row.action,

@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
+  AccountSlotAssignment,
   AccountSlotType,
   CreateGameInput,
   Game,
@@ -10,13 +11,18 @@ import {
 import { computeAccountMeta, getSlotKey } from '../utils/slotMapper';
 import { normalizeGameName, toGameSlug, validateGameName } from '../utils/validators';
 
+interface SupabaseCustomerJoin {
+  id: string;
+  name: string;
+  phone_number: string | null;
+}
+
 interface SupabaseAssignmentRow {
+  id: string;
+  customer_id: string;
   platform: PlayStationPlatform;
   account_type: AccountSlotType;
-  customers:
-    | { name: string; phone_number?: string | null }
-    | { name: string; phone_number?: string | null }[]
-    | null;
+  customers: SupabaseCustomerJoin | SupabaseCustomerJoin[] | null;
 }
 
 interface SupabaseAccountRow {
@@ -172,21 +178,24 @@ export async function fetchAccountsByGame(
       created_at,
       updated_at,
       assignments (
+        id,
+        customer_id,
         platform,
         account_type,
-        customers ( name, phone_number )
+        customers ( id, name, phone_number )
       )
     `
     )
     .eq('game_id', gameId)
     .order('created_at', { ascending: true })
-    .order('id', { ascending: true });
+    .order('id', { ascending: true })
+    .returns<SupabaseAccountRow[]>();
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return ((data ?? []) as unknown as SupabaseAccountRow[]).map((row) => {
+  return (data ?? []).map((row) => {
     const account: GamingAccount = {
       id: row.id,
       gameId: row.game_id,
@@ -200,10 +209,11 @@ export async function fetchAccountsByGame(
       ps4_primary_account_name: '',
       ps4_secondary_account_name: '',
       ps4_offline_account_name: '',
-      slotPhones: {},
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+
+    const slotAssignments: AccountSlotAssignment[] = [];
 
     for (const assignment of row.assignments ?? []) {
       const slotKey = getSlotKey(assignment.platform, assignment.account_type);
@@ -212,12 +222,20 @@ export async function fetchAccountsByGame(
         : assignment.customers;
       if (customerObj?.name) {
         account[slotKey] = customerObj.name;
-        if (account.slotPhones) {
-          account.slotPhones[slotKey] = customerObj.phone_number ?? null;
-        }
+        slotAssignments.push({
+          id: assignment.id,
+          customerId: assignment.customer_id,
+          platform: assignment.platform,
+          accountType: assignment.account_type,
+          customer: {
+            id: customerObj.id,
+            name: customerObj.name,
+            phoneNumber: customerObj.phone_number ?? null,
+          },
+        });
       }
     }
 
-    return computeAccountMeta(account);
+    return computeAccountMeta(account, slotAssignments);
   });
 }

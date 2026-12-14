@@ -41,7 +41,14 @@ export function useAccountsQuery({
       if (!q) return true;
       if (account.email.toLowerCase().includes(q)) return true;
 
-      return ACCOUNT_SLOTS.some((slot) => account[slot.key].toLowerCase().includes(q));
+      const nameMatch = ACCOUNT_SLOTS.some((slot) =>
+        account[slot.key].toLowerCase().includes(q)
+      );
+      if (nameMatch) return true;
+
+      return account.assignments.some((assignment) =>
+        (assignment.customer.phoneNumber ?? '').toLowerCase().includes(q)
+      );
     });
 
     return [...filtered].sort((a, b) => {

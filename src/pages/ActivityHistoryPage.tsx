@@ -82,26 +82,14 @@ export function ActivityHistoryPage() {
                   <td className="px-5 py-3 text-xs text-slate-300 whitespace-nowrap">
                     {entry.previousCustomerName && entry.customerName ? (
                       <>
-                        <span>
-                          {entry.previousCustomerName}
-                          {entry.previousCustomerPhone ? ` (${entry.previousCustomerPhone})` : ''}
-                        </span>
+                        <span>{entry.previousCustomerName}</span>
                         <span className="mx-1.5 text-slate-500">{'->'}</span>
-                        <span>
-                          {entry.customerName}
-                          {entry.customerPhone ? ` (${entry.customerPhone})` : ''}
-                        </span>
+                        <span>{entry.customerName}</span>
                       </>
                     ) : entry.customerName ? (
-                      <span>
-                        {entry.customerName}
-                        {entry.customerPhone ? ` (${entry.customerPhone})` : ''}
-                      </span>
+                      <span>{entry.customerName}</span>
                     ) : entry.previousCustomerName ? (
-                      <span>
-                        Cleared ({entry.previousCustomerName}
-                        {entry.previousCustomerPhone ? ` · ${entry.previousCustomerPhone}` : ''})
-                      </span>
+                      <span>Cleared ({entry.previousCustomerName})</span>
                     ) : (
                       '—'
                     )}
