@@ -6,7 +6,7 @@ Centralized PlayStation gaming accounts inventory, six-slot customer assignment,
 
 - **Node.js** 18+ (20+ recommended)
 - **npm** 9+
-- A **Supabase** project (for PostgreSQL, Auth, Row Level Security, and Edge Functions)
+- A **Supabase** project (for PostgreSQL, Auth, and Row Level Security)
 
 ## Quick Start
 
@@ -31,7 +31,7 @@ Centralized PlayStation gaming accounts inventory, six-slot customer assignment,
    VITE_SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY"
    ```
 
-   > **Note:** Never place `SUPABASE_SERVICE_ROLE_KEY` or `CREDENTIAL_ENCRYPTION_KEY` in `.env` with a `VITE_` prefix. Those secrets belong strictly on the server / Supabase Edge Function secrets.
+   > **Note:** Never place `SUPABASE_SERVICE_ROLE_KEY` in `.env` with a `VITE_` prefix. It belongs strictly on the server.
 
 3. **Run the development server**
 
@@ -45,23 +45,26 @@ Centralized PlayStation gaming accounts inventory, six-slot customer assignment,
 
 ## Supabase Database & Security Setup
 
-1. Open your Supabase project's **SQL Editor** and run:
-   - `supabase/migrations/001_initial_schema.sql` (creates `admin_users`, `games`, `gaming_accounts`, `customers`, `assignments`, `assignment_history`, RLS policies, and atomic RPCs)
-   - `supabase/seed.sql` (seeds `FC27`, `GTA VI`, `PES19`, and 4 fictional test accounts per game)
+1. In the Supabase **SQL Editor**, run the migrations in order:
+   `001` → `002` → `003` → `004` → `005` → `006` → `007` → `008` → `009` → `010`
+   (files in `supabase/migrations/`). Credentials are stored as plaintext
+   in `gaming_accounts.password` / `backup_codes` (migration 007);
+   access is restricted to authenticated admins by RLS + `is_admin()`.
+   Migration 009 removes the retired private-access rate-limit table.
+   Optionally run `supabase/verify_deployment.sql` (read-only) afterwards.
 
-2. Deploy the server-side credential encryption Edge Function:
+2. Create accounts in **Supabase Dashboard → Authentication → Users →
+   Add user** (email + password, confirm the email). There is no
+   sign-up page in the app, and migration 010 automatically registers
+   every auth user in `public.admin_users` as an admin — no manual
+   insert needed. Because of that, keep **"Allow new users to sign
+   up" OFF** in Authentication settings so only you can create
+   accounts.
 
-   ```bash
-   supabase functions deploy credentials-crypto
-   supabase secrets set CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)
-   ```
-
-3. Create an administrator account in **Supabase Authentication** and register their User UUID in `public.admin_users`:
-
-   ```sql
-   INSERT INTO public.admin_users (user_id, email, role)
-   VALUES ('<AUTH_USER_UUID>', 'admin@example.com', 'super_admin');
-   ```
+3. Open the site and sign in on the Login page with that email and
+   password (`supabase.auth.signInWithPassword`). The session is
+   restored automatically on refresh; **Logout** in the sidebar signs
+   out. No Edge Functions or extra secrets are required.
 
 ## Available Scripts
 
@@ -81,4 +84,4 @@ Centralized PlayStation gaming accounts inventory, six-slot customer assignment,
 - `src/layouts/` — Application shell (`AppLayout.tsx`)
 - `src/components/` — Reusable UI components (`Sidebar`, `TopBar`, `GameSelector`, `AddGameModal`, `StatCard`, `EmptyState`)
 - `src/pages/` — Route pages (`DashboardPage`, `AssignAccountPage`, `ManageAccountsPage`, `CustomersPage`, `ActivityHistoryPage`, `SettingsPage`)
-- `supabase/` — PostgreSQL migrations, seed script, and `credentials-crypto` Edge Function
+- `supabase/` — PostgreSQL migrations and seed script (no Edge Functions)
