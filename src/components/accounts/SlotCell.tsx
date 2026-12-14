@@ -3,6 +3,7 @@ import { AccountSlotType, PlayStationPlatform } from '../../types';
 
 interface SlotCellProps {
   customerName: string;
+  customerPhone?: string | null;
   platform: PlayStationPlatform;
   accountType: AccountSlotType;
   onSelectOpenSlot?: () => void;
@@ -11,6 +12,7 @@ interface SlotCellProps {
 
 export function SlotCell({
   customerName,
+  customerPhone,
   platform,
   accountType,
   onSelectOpenSlot,
@@ -23,10 +25,10 @@ export function SlotCell({
       <button
         type="button"
         onClick={onSelectOccupiedSlot}
-        title={`${platform} ${accountType}: ${customerName}`}
+        title={`${platform} ${accountType}: ${customerName}${customerPhone ? ` / ${customerPhone}` : ''}`}
         className="w-full max-w-[132px] truncate rounded-md border border-[#262E3D] bg-[#161C26] px-2.5 py-1 text-left text-xs font-medium text-slate-200 transition-colors hover:border-[#364156] hover:bg-[#1B2230]"
       >
-        {customerName}
+        {customerPhone ? `${customerName} / ${customerPhone}` : customerName}
       </button>
     );
   }

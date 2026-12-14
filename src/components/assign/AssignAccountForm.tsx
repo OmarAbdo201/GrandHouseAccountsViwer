@@ -22,11 +22,7 @@ import {
   cleanCustomerDisplayName,
   normalizeCustomerName,
 } from '../../utils/slotMapper';
-import {
-  normalizeEgyptianPhoneNumber,
-  validateCustomerName,
-  validateEgyptianPhoneNumber,
-} from '../../utils/validators';
+import { validateCustomerName } from '../../utils/validators';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { MaskedField } from '../common/MaskedField';
 import { SlotMatrixPicker } from './SlotMatrixPicker';
@@ -71,7 +67,6 @@ export function AssignAccountForm({
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [gameId, setGameId] = useState(initialGameId || activeGameId || '');
   const [platform, setPlatform] = useState<PlayStationPlatform>(
     initialPlatform ?? PlayStationPlatform.PS5
@@ -104,27 +99,15 @@ export function AssignAccountForm({
     return customers.find((c) => c.normalizedName === normalized) ?? null;
   }, [customers, customerName]);
 
-  const normalizedPhoneInput = normalizeEgyptianPhoneNumber(customerPhone);
-
   function resetSearchResult() {
     setMatchedAccount(null);
     setSearchError(null);
     setConflictMessage(null);
   }
 
-  function handlePhoneBlur() {
-    if (!customerPhone.trim()) return;
-    const err = validateEgyptianPhoneNumber(customerPhone, { required: true });
-    setPhoneError(err);
-    if (!err) {
-      setCustomerPhone(normalizeEgyptianPhoneNumber(customerPhone));
-    }
-  }
-
   async function handleFindAccount(e: React.FormEvent) {
     e.preventDefault();
     setSearchError(null);
-    setPhoneError(null);
     setConflictMessage(null);
     setReceipt(null);
 
@@ -134,17 +117,12 @@ export function AssignAccountForm({
       return;
     }
 
-    const nextPhoneError = validateEgyptianPhoneNumber(customerPhone, {
-      required: true,
-    });
-    if (nextPhoneError) {
-      setPhoneError(nextPhoneError);
-      setSearchError(nextPhoneError);
+    // No phone format validation/normalization: the admin verifies numbers
+    // manually and the value is saved exactly as entered.
+    if (!customerPhone.trim()) {
+      setSearchError('Customer number is required.');
       return;
     }
-
-    const cleanPhone = normalizeEgyptianPhoneNumber(customerPhone);
-    setCustomerPhone(cleanPhone);
 
     if (!gameId) {
       setSearchError('Please select a game.');
@@ -178,13 +156,9 @@ export function AssignAccountForm({
     if (!matchedAccount || !selectedGame) return;
 
     const cleanName = cleanCustomerDisplayName(customerName);
-    const phoneToUse = options?.phoneToUse ?? normalizeEgyptianPhoneNumber(customerPhone);
-    const nextPhoneError = validateEgyptianPhoneNumber(phoneToUse, {
-      required: true,
-    });
-    if (nextPhoneError) {
-      setPhoneError(nextPhoneError);
-      setSearchError(nextPhoneError);
+    const phoneToUse = options?.phoneToUse ?? customerPhone;
+    if (!phoneToUse.trim()) {
+      setSearchError('Customer number is required.');
       setIsConfirmOpen(false);
       return;
     }
@@ -286,7 +260,6 @@ export function AssignAccountForm({
   function handleStartNewOrder() {
     setCustomerName('');
     setCustomerPhone('');
-    setPhoneError(null);
     setReceipt(null);
     setPhoneConflict(null);
     resetSearchResult();
@@ -347,12 +320,11 @@ export function AssignAccountForm({
               Customer Number
             </label>
             {matchedExistingCustomer?.phoneNumber &&
-            matchedExistingCustomer.phoneNumber !== normalizedPhoneInput ? (
+            matchedExistingCustomer.phoneNumber !== customerPhone ? (
               <button
                 type="button"
                 onClick={() => {
                   setCustomerPhone(matchedExistingCustomer.phoneNumber ?? '');
-                  setPhoneError(null);
                   setSearchError(null);
                 }}
                 className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300"
@@ -369,30 +341,22 @@ export function AssignAccountForm({
             value={customerPhone}
             onChange={(e) => {
               setCustomerPhone(e.target.value);
-              if (phoneError) setPhoneError(null);
               if (searchError) setSearchError(null);
               if (receipt) setReceipt(null);
             }}
-            onBlur={handlePhoneBlur}
-            placeholder="01xxxxxxxxx"
-            className={`mt-1.5 w-full rounded-lg border bg-[#0B0E13] px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none ${
-              phoneError
-                ? 'border-red-500/60 focus:border-red-500'
-                : 'border-[#262D3A] focus:border-emerald-500'
-            }`}
+            placeholder="Enter customer number"
+            className="mt-1.5 w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             required
           />
-          {phoneError ? (
-            <p className="mt-1.5 text-xs text-red-400">{phoneError}</p>
-          ) : matchedExistingCustomer ? (
+          {matchedExistingCustomer ? (
             matchedExistingCustomer.phoneNumber ? (
               <p className="mt-1.5 text-[11px] text-slate-400">
                 Existing customer · Saved number:{' '}
                 <span className="font-mono text-slate-200">
                   {matchedExistingCustomer.phoneNumber}
                 </span>
-                {normalizedPhoneInput &&
-                normalizedPhoneInput !== matchedExistingCustomer.phoneNumber ? (
+                {customerPhone &&
+                customerPhone !== matchedExistingCustomer.phoneNumber ? (
                   <span className="text-amber-300">
                     {' '}
                     (entering a different number will ask for update confirmation)
@@ -406,7 +370,7 @@ export function AssignAccountForm({
             )
           ) : (
             <p className="mt-1.5 text-[11px] text-slate-500">
-              Egyptian mobile format: 11 digits starting with 010, 011, 012, or 015.
+              Saved exactly as entered — please verify the number manually.
             </p>
           )}
         </div>
@@ -578,7 +542,7 @@ export function AssignAccountForm({
               <div className="flex items-center justify-between py-2.5">
                 <span className="text-slate-400">Customer Number</span>
                 <span className="font-mono tabular-nums text-slate-100">
-                  {normalizedPhoneInput}
+                  {customerPhone}
                 </span>
               </div>
               <div className="flex items-center justify-between py-2.5">
@@ -660,7 +624,7 @@ export function AssignAccountForm({
       <ConfirmDialog
         isOpen={isConfirmOpen}
         title="Confirm Slot Assignment"
-        description={`Assign ${cleanCustomerDisplayName(customerName)} (${normalizedPhoneInput}) to ${matchedAccount?.email ?? ''} (${platform} ${accountType})?`}
+        description={`Assign ${cleanCustomerDisplayName(customerName)} (${customerPhone}) to ${matchedAccount?.email ?? ''} (${platform} ${accountType})?`}
         confirmLabel="Assign Slot"
         isSubmitting={isAssigning}
         onConfirm={() => executeAssignmentRequest()}

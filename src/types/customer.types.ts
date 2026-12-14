@@ -19,6 +19,7 @@ export interface CustomerAssignmentDetail {
 }
 
 export interface CustomerWithAssignments extends Customer {
+  phoneNumber: string | null;
   activeAssignmentsCount: number;
   assignments: CustomerAssignmentDetail[];
 }
