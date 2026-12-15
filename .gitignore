@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# PlayVault local CSV sync (Update 07) — sensitive local files, never commit
+tools/csv-sync/sync.config.json
+tools/csv-sync/.sync-state.json
+tools/csv-sync/sync-conflicts.log
+playvault-accounts.csv
+playvault-accounts.csv.tmp-*

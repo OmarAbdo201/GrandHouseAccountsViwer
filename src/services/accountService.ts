@@ -14,11 +14,9 @@ import {
 } from '../types';
 import { cleanCustomerDisplayName, computeAccountMeta } from '../utils/slotMapper';
 import {
-  normalizeEgyptianPhoneNumber,
   validateAccountCreateInput,
   validateAccountUpdateInput,
   validateCustomerName,
-  validateEgyptianPhoneNumber,
 } from '../utils/validators';
 
 export interface UpdateAccountInput {
@@ -269,16 +267,13 @@ export async function executeSlotAssignment(
     throw new Error(customerError);
   }
 
-  let normalizedPhone: string | null = null;
-  if (input.customerPhone && input.customerPhone.trim().length > 0) {
-    const phoneError = validateEgyptianPhoneNumber(input.customerPhone, {
-      required: false,
-    });
-    if (phoneError) {
-      throw new Error(phoneError);
-    }
-    normalizedPhone = normalizeEgyptianPhoneNumber(input.customerPhone);
-  }
+  // No phone validation or normalization (firm decision): the number is
+  // saved exactly as entered in customers.phone_number, matching the CSV
+  // sync, which writes it back through the same RPC unchanged.
+  const phoneToSave: string | null =
+    input.customerPhone && input.customerPhone.trim().length > 0
+      ? input.customerPhone
+      : null;
 
   const client = assertSupabaseReady();
   const cleanName = cleanCustomerDisplayName(input.customerName);
@@ -289,7 +284,7 @@ export async function executeSlotAssignment(
     p_platform: input.platform,
     p_account_type: input.accountType,
     p_confirm_overwrite: Boolean(input.confirmOverwrite),
-    p_customer_phone: normalizedPhone,
+    p_customer_phone: phoneToSave,
     p_confirm_phone_update: Boolean(input.confirmPhoneUpdate),
   });
 
@@ -323,7 +318,7 @@ export async function executeSlotAssignment(
       status: 'PHONE_CONFLICT',
       customerName: res.customer_name || cleanName,
       existingPhoneNumber: res.existing_phone_number || '',
-      incomingPhoneNumber: res.incoming_phone_number || normalizedPhone || '',
+      incomingPhoneNumber: res.incoming_phone_number || phoneToSave || '',
     };
   }
 
@@ -332,7 +327,7 @@ export async function executeSlotAssignment(
     accountId: targetAccount.id,
     accountEmail: targetAccount.email,
     customerName: res.customer_name || cleanName,
-    customerPhone: res.customer_phone ?? normalizedPhone ?? null,
+    customerPhone: res.customer_phone ?? phoneToSave ?? null,
     phoneUpdated: Boolean(res.phone_updated),
     assignedAt: new Date().toISOString(),
   };

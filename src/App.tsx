@@ -1,6 +1,5 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthGuard } from './components/auth/AuthGuard';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AccountsProvider } from './context/AccountsContext';
 import { ToastProvider } from './context/ToastContext';
@@ -16,7 +15,6 @@ export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
-        <AuthGuard>
         <AccountsProvider>
           <AppLayout>
             <Routes>
@@ -31,7 +29,6 @@ export default function App() {
           </AppLayout>
           <ToastContainer />
         </AccountsProvider>
-        </AuthGuard>
       </ToastProvider>
     </BrowserRouter>
   );
