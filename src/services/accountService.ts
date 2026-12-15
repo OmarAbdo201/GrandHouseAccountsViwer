@@ -387,6 +387,27 @@ export async function fetchCustomersDirectory(
     throw new Error(error.message);
   }
 
+  // Subscription start = earliest recorded assignment for the customer in
+  // the append-only history (ASSIGNED / REASSIGNED / CSV_IMPORTED). This is
+  // the truest "subscribed with us since" date; customers.created_at is the
+  // fallback for rows with no history entry.
+  const { data: historyRows, error: historyError } = await client
+    .from('assignment_history')
+    .select('customer_id, created_at')
+    .in('action', ['ASSIGNED', 'REASSIGNED', 'CSV_IMPORTED'])
+    .not('customer_id', 'is', null)
+    .order('created_at', { ascending: true })
+    .returns<Array<{ customer_id: string; created_at: string }>>();
+  if (historyError) {
+    throw new Error(historyError.message);
+  }
+  const firstAssignedAt = new Map<string, string>();
+  for (const h of historyRows ?? []) {
+    if (!firstAssignedAt.has(h.customer_id)) {
+      firstAssignedAt.set(h.customer_id, h.created_at);
+    }
+  }
+
   return (data ?? []).map((row) => {
     const details: CustomerAssignmentDetail[] = [];
 
@@ -414,10 +435,52 @@ export async function fetchCustomersDirectory(
       normalizedName: row.normalized_name,
       phoneNumber: row.phone_number ?? null,
       createdAt: row.created_at,
+      subscriptionStartedAt: firstAssignedAt.get(row.id) ?? row.created_at,
       activeAssignmentsCount: details.length,
       assignments: details,
     };
   });
+}
+
+/**
+ * Permanently delete customers who currently hold no active slot.
+ * Safety: re-checks assignments right before deleting, so a customer who
+ * was re-assigned in the meantime is skipped, never deleted. The
+ * assignments FK is ON DELETE RESTRICT (blocks deleting an active
+ * customer at the database level too), while assignment_history FKs are
+ * ON DELETE SET NULL, so the audit trail rows survive with the customer
+ * reference cleared. RLS policy customers_admin_all + table grants already
+ * allow an admin to delete; no migration is required.
+ * Returns the number of customers actually deleted.
+ */
+export async function deleteCustomersWithoutActiveSlots(
+  customerIds: string[]
+): Promise<number> {
+  if (customerIds.length === 0) return 0;
+  const client = assertSupabaseReady();
+
+  const { data: activeRows, error: activeError } = await client
+    .from('assignments')
+    .select('customer_id')
+    .in('customer_id', customerIds)
+    .returns<Array<{ customer_id: string }>>();
+  if (activeError) {
+    throw new Error(activeError.message);
+  }
+  const stillActive = new Set((activeRows ?? []).map((r) => r.customer_id));
+  const deletableIds = customerIds.filter((id) => !stillActive.has(id));
+  if (deletableIds.length === 0) return 0;
+
+  const { data: deletedRows, error: deleteError } = await client
+    .from('customers')
+    .delete()
+    .in('id', deletableIds)
+    .select('id')
+    .returns<Array<{ id: string }>>();
+  if (deleteError) {
+    throw new Error(deleteError.message);
+  }
+  return deletedRows?.length ?? 0;
 }
 
 export async function fetchAssignmentHistory(

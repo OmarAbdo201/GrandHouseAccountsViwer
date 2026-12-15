@@ -13,6 +13,7 @@ import {
   UpdateAccountInput,
   createAccountRecord,
   deleteAccountRecord,
+  deleteCustomersWithoutActiveSlots,
   executeSlotAssignment,
   fetchAssignmentHistory,
   fetchCustomersDirectory,
@@ -83,6 +84,7 @@ interface AccountsContextValue {
   }) => Promise<CsvImportSummary>;
   refreshActiveGameAccounts: () => Promise<void>;
   refreshCustomersAndHistory: (gamesOverride?: Game[]) => Promise<void>;
+  deleteInactiveCustomers: () => Promise<number>;
 }
 
 const AccountsContext = createContext<AccountsContextValue | undefined>(undefined);
@@ -384,6 +386,15 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     await refreshCustomersAndHistory(latestGames);
   }, [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]);
 
+  const deleteInactiveCustomers = useCallback(async (): Promise<number> => {
+    const inactiveIds = customers
+      .filter((c) => c.activeAssignmentsCount === 0)
+      .map((c) => c.id);
+    const deleted = await deleteCustomersWithoutActiveSlots(inactiveIds);
+    await refreshCustomersAndHistory();
+    return deleted;
+  }, [customers, refreshCustomersAndHistory]);
+
   const activeGame = games.find((g) => g.id === activeGameId) ?? null;
 
   return (
@@ -414,6 +425,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         importCsvForGame,
         refreshActiveGameAccounts,
         refreshCustomersAndHistory,
+        deleteInactiveCustomers,
       }}
     >
       {children}
