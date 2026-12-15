@@ -1,6 +1,7 @@
 import React from 'react';
 import { Copy, Pencil, Trash2, UserPlus, X } from 'lucide-react';
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
+import { usePreferences } from '../../context/PreferencesContext';
 import { useToast } from '../../context/ToastContext';
 import {
   AccountSlotType,
@@ -33,6 +34,8 @@ export function AccountDrawer({
   onAssignSlot,
 }: AccountDrawerProps) {
   const { showToast } = useToast();
+  const { t, lang } = usePreferences();
+  const dateLocale = lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US';
 
   if (!account) return null;
 
@@ -45,7 +48,7 @@ export function AccountDrawer({
     if (ok) {
       showToast({
         variant: 'success',
-        title: 'Email copied',
+        title: t('Email copied'),
         description: account.email,
       });
     }
@@ -60,15 +63,15 @@ export function AccountDrawer({
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[#222834] bg-[#11141A] shadow-2xl">
+      <div className="relative z-10 flex h-full w-full max-w-lg flex-col border-s border-[#222834] bg-[#11141A] shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[#1F2530] px-6 py-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span>{gameName ?? 'Game Sheet'}</span>
+              <span>{gameName ?? t('Game Sheet')}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
-                {account.occupiedSlotsCount}/6 slots occupied
+                {t('{count}/6 slots occupied', { count: account.occupiedSlotsCount })}
               </span>
             </div>
             <div className="mt-1.5 flex items-center gap-2">
@@ -82,8 +85,8 @@ export function AccountDrawer({
                 type="button"
                 onClick={handleCopyEmail}
                 className="rounded p-1 text-slate-400 transition-colors hover:bg-[#1C222D] hover:text-slate-100"
-                title="Copy email"
-                aria-label="Copy email"
+                title={t('Copy email')}
+                aria-label={t('Copy email')}
               >
                 <Copy className="h-3.5 w-3.5" />
               </button>
@@ -94,7 +97,7 @@ export function AccountDrawer({
             type="button"
             onClick={onClose}
             className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-[#1A202B] hover:text-slate-100"
-            aria-label="Close account details"
+            aria-label={t('Close account details')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -105,17 +108,17 @@ export function AccountDrawer({
           {/* Encrypted Credentials */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Account Credentials
+              {t('Account Credentials')}
             </h3>
 
             <MaskedField
-              label="Password"
+              label={t('Password')}
               resetKey={account.id}
               value={account.password}
             />
 
             <MaskedField
-              label="Backup Codes"
+              label={t('Backup Codes')}
               resetKey={account.id}
               isBackupCodes
               value={account.backup_codes}
@@ -125,7 +128,7 @@ export function AccountDrawer({
           {/* 6-Slot Breakdown */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              PlayStation Assignment Slots
+              {t('PlayStation Assignment Slots')}
             </h3>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -152,7 +155,7 @@ export function AccountDrawer({
                         >
                           <div className="min-w-0">
                             <p className="text-[11px] font-medium capitalize text-slate-500">
-                              {slot.accountType}
+                              {t(slot.accountType)}
                             </p>
                             <p
                               dir="auto"
@@ -160,7 +163,7 @@ export function AccountDrawer({
                                 isOccupied ? 'text-slate-100' : 'text-emerald-400'
                               }`}
                             >
-                              {isOccupied ? occupant : 'Available'}
+                              {isOccupied ? occupant : t('Available')}
                             </p>
                             {occupantPhone ? (
                               <p
@@ -180,7 +183,7 @@ export function AccountDrawer({
                               }
                               className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 whitespace-nowrap"
                             >
-                              Assign
+                              {t('Assign')}
                             </button>
                           ) : null}
                         </div>
@@ -195,7 +198,7 @@ export function AccountDrawer({
           {/* Metadata */}
           <section className="rounded-xl border border-[#222834] bg-[#0B0E13] p-4 text-xs">
             <div className="flex items-center justify-between py-1">
-              <span className="text-slate-500">Availability</span>
+              <span className="text-slate-500">{t('Availability')}</span>
               <span
                 className={`font-medium capitalize ${
                   account.availabilityStatus === 'available'
@@ -205,23 +208,26 @@ export function AccountDrawer({
                     : 'text-amber-400'
                 }`}
               >
-                {account.availabilityStatus} ({account.availableSlotsCount}/6 open)
+                {t('{status} ({count}/6 open)', {
+                  status: t(account.availabilityStatus),
+                  count: account.availableSlotsCount,
+                })}
               </span>
             </div>
             <div className="flex items-center justify-between py-1">
-              <span className="text-slate-500">Account ID</span>
+              <span className="text-slate-500">{t('Account ID')}</span>
               <span className="font-mono text-slate-300">{account.id}</span>
             </div>
             <div className="flex items-center justify-between py-1">
-              <span className="text-slate-500">Created</span>
+              <span className="text-slate-500">{t('Created')}</span>
               <span className="font-mono tabular-nums text-slate-300">
-                {new Date(account.createdAt).toLocaleDateString()}
+                {new Date(account.createdAt).toLocaleDateString(dateLocale)}
               </span>
             </div>
             <div className="flex items-center justify-between py-1">
-              <span className="text-slate-500">Last Updated</span>
+              <span className="text-slate-500">{t('Last Updated')}</span>
               <span className="font-mono tabular-nums text-slate-300">
-                {new Date(account.updatedAt).toLocaleDateString()}
+                {new Date(account.updatedAt).toLocaleDateString(dateLocale)}
               </span>
             </div>
           </section>
@@ -240,7 +246,7 @@ export function AccountDrawer({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1E2430] whitespace-nowrap"
               >
                 <Pencil className="h-3.5 w-3.5" />
-                <span>Edit</span>
+                <span>{t('Edit')}</span>
               </button>
             ) : null}
             {onDeleteAccount ? (
@@ -253,7 +259,7 @@ export function AccountDrawer({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/20 whitespace-nowrap"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete</span>
+                <span>{t('Delete')}</span>
               </button>
             ) : null}
           </div>
@@ -263,7 +269,7 @@ export function AccountDrawer({
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 whitespace-nowrap"
           >
             <UserPlus className="h-4 w-4" />
-            <span>Assign Account Slot</span>
+            <span>{t('Assign Account Slot')}</span>
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { usePreferences } from '../../context/PreferencesContext';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -18,14 +19,15 @@ export function ConfirmDialog({
   isOpen,
   title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   variant = 'default',
   isSubmitting = false,
   onConfirm,
   onCancel,
   children,
 }: ConfirmDialogProps) {
+  const { t } = usePreferences();
   if (!isOpen) return null;
 
   const confirmButtonClass =
@@ -59,9 +61,9 @@ export function ConfirmDialog({
             </div>
             <div>
               <h2 id="confirm-dialog-title" className="text-base font-semibold text-slate-100">
-                {title}
+                {t(title)}
               </h2>
-              <p className="mt-1 text-sm text-slate-400">{description}</p>
+              <p className="mt-1 text-sm text-slate-400">{t(description)}</p>
             </div>
           </div>
 
@@ -70,7 +72,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={isSubmitting}
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-[#1A202B] hover:text-slate-100"
-            aria-label="Close confirmation dialog"
+            aria-label={t('Close confirmation dialog')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -85,7 +87,7 @@ export function ConfirmDialog({
             disabled={isSubmitting}
             className="rounded-lg border border-[#262D3A] px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-[#1A202B] disabled:opacity-50 whitespace-nowrap"
           >
-            {cancelLabel}
+            {cancelLabel ?? t('Cancel')}
           </button>
           <button
             type="button"
@@ -93,7 +95,7 @@ export function ConfirmDialog({
             disabled={isSubmitting}
             className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap ${confirmButtonClass}`}
           >
-            {isSubmitting ? 'Processing...' : confirmLabel}
+            {isSubmitting ? t('Processing...') : (confirmLabel ?? t('Confirm'))}
           </button>
         </div>
       </div>

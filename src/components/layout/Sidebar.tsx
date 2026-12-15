@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAccountsContext } from '../../context/AccountsContext';
+import { usePreferences } from '../../context/PreferencesContext';
 import { supabase } from '../../lib/supabase';
 
 interface SidebarProps {
@@ -30,9 +31,10 @@ const NAV_ITEMS = [
 
 export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
   const { games, activeGameId, setActiveGameId } = useAccountsContext();
+  const { t } = usePreferences();
 
   const content = (
-    <div className="flex h-full w-64 flex-col border-r border-[#1F2530] bg-[#0C0F14]">
+    <div className="flex h-full w-64 flex-col border-e border-[#1F2530] bg-[#0C0F14]">
       {/* Brand Wordmark */}
       <div className="flex h-16 items-center justify-between border-b border-[#1F2530] px-5">
         <NavLink
@@ -52,15 +54,15 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
           type="button"
           onClick={onCloseMobile}
           className="rounded-lg p-1.5 text-slate-400 hover:bg-[#161B24] hover:text-slate-100 lg:hidden"
-          aria-label="Close navigation menu"
+          aria-label={t('Close navigation menu')}
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Primary Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-        <p className="px-3 pb-2 text-xs font-medium text-slate-500">Workspace</p>
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label={t('Main navigation')}>
+        <p className="px-3 pb-2 text-xs font-medium text-slate-500">{t('Workspace')}</p>
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           return (
@@ -78,14 +80,14 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
               }
             >
               <Icon className="h-4 w-4 shrink-0" />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </NavLink>
           );
         })}
 
         {/* Quick Game Sheet Selector */}
         <div className="pt-6">
-          <p className="px-3 pb-2 text-xs font-medium text-slate-500">Game Sheets</p>
+          <p className="px-3 pb-2 text-xs font-medium text-slate-500">{t('Game Sheets')}</p>
           <div className="space-y-1">
             {games.map((game) => {
               const isSelected = game.id === activeGameId;
@@ -97,7 +99,7 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
                     setActiveGameId(game.id);
                     onCloseMobile();
                   }}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-sm transition-colors ${
                     isSelected
                       ? 'bg-emerald-500/10 text-emerald-300 font-medium'
                       : 'text-slate-400 hover:bg-[#131720] hover:text-slate-200'
@@ -117,13 +119,13 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
         <button
           type="button"
           onClick={() => supabase?.auth.signOut()}
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-400 transition-colors hover:bg-[#131720] hover:text-slate-200"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm text-slate-400 transition-colors hover:bg-[#131720] hover:text-slate-200"
         >
-          <LogOut className="h-4 w-4" />
-          Logout
+          <LogOut className="h-4 w-4 rtl:-scale-x-100" />
+          {t('Logout')}
         </button>
         <p className="px-2.5 pt-1 text-xs text-slate-500">
-          PlayStation Account Vault
+          {t('PlayStation Account Vault')}
         </p>
       </div>
     </div>

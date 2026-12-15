@@ -437,11 +437,5 @@ export const AR_TRANSLATIONS: Record<string, string> = {
   "Play on account profile": "اللعب على بروفايل الحساب",
   "Offline activation slot": "خانة تفعيل أوفلاين",
   "PlayStation 5 (PS5)": "PlayStation 5 (PS5)",
-  "PlayStation 4 (PS4)": "PlayStation 4 (PS4)",
-  "Subscribed For": "مدة الاشتراك",
-  "Since": "منذ",
-  "Delete {count} customers with no active slots": "حذف {count} عميل بدون خانات نشطة",
-  "Delete customers with no active slots?": "حذف العملاء بدون خانات نشطة؟",
-  "This permanently deletes {count} customer records that hold no active slot. Their assignment history rows are kept. This cannot be undone.": "سيتم حذف {count} سجل عميل نهائيًا ممن لا يملكون أي خانة نشطة. ستبقى صفوف سجل التعيينات الخاصة بهم محفوظة. لا يمكن التراجع عن هذا الإجراء.",
-  "Failed to delete inactive customers.": "فشل حذف العملاء غير النشطين."
+  "PlayStation 4 (PS4)": "PlayStation 4 (PS4)"
 };

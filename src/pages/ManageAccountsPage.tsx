@@ -10,6 +10,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { Pagination } from '../components/common/Pagination';
 import { GameSelector } from '../components/games/GameSelector';
 import { useAccountsContext } from '../context/AccountsContext';
+import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 import { useAccountsQuery } from '../hooks/useAccountsQuery';
 import {
@@ -30,6 +31,7 @@ const AVAILABILITY_FILTERS: Array<{
 ];
 
 export function ManageAccountsPage() {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const {
@@ -102,8 +104,8 @@ export function ManageAccountsPage() {
     const created = await createAccount(input);
     showToast({
       variant: 'success',
-      title: 'Account created',
-      description: `${created.email} added to inventory.`,
+      title: t('Account created'),
+      description: t('{email} added to inventory.', { email: created.email }),
     });
   }
 
@@ -114,8 +116,10 @@ export function ManageAccountsPage() {
     await updateAccount(accountId, input);
     showToast({
       variant: 'success',
-      title: 'Account updated',
-      description: `${input.email} updated without altering slot assignments.`,
+      title: t('Account updated'),
+      description: t('{email} updated without altering slot assignments.', {
+        email: input.email,
+      }),
     });
   }
 
@@ -123,13 +127,16 @@ export function ManageAccountsPage() {
     const res = await deleteAccount(accountId, forceUnassign);
     if (res.status === 'ACTIVE_ASSIGNMENTS_EXIST') {
       throw new Error(
-        `This account still has ${res.activeCount} active assignments. Confirm clearing active slots first.`
+        t(
+          'This account still has {count} active assignments. Confirm clearing active slots first.',
+          { count: res.activeCount }
+        )
       );
     }
     showToast({
       variant: 'success',
-      title: 'Account deleted',
-      description: 'Account removed while preserving audit history.',
+      title: t('Account deleted'),
+      description: t('Account removed while preserving audit history.'),
     });
   }
 
@@ -138,11 +145,14 @@ export function ManageAccountsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#222834] bg-[#11141A] p-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-100">
-            Manage Accounts
+            {t('Manage Accounts')}
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Add, inspect, edit, import CSVs, and safely delete gaming accounts for{' '}
-            <span className="text-slate-200">{activeGame?.name ?? 'your games'}</span>.
+            {t('Add, inspect, edit, import CSVs, and safely delete gaming accounts for')}{' '}
+            <span className="text-slate-200" dir="auto">
+              {activeGame?.name ?? t('your games')}
+            </span>
+            .
           </p>
         </div>
 
@@ -154,7 +164,7 @@ export function ManageAccountsPage() {
             className="inline-flex items-center gap-2 rounded-lg border border-[#262D3A] bg-[#161A22] px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-[#1E2430] disabled:opacity-40 whitespace-nowrap"
           >
             <Upload className="h-4 w-4" />
-            <span>Import CSV</span>
+            <span>{t('Import CSV')}</span>
           </button>
 
           <button
@@ -164,7 +174,7 @@ export function ManageAccountsPage() {
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-40 whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
-            <span>Add Account</span>
+            <span>{t('Add Account')}</span>
           </button>
         </div>
       </div>
@@ -187,18 +197,23 @@ export function ManageAccountsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2530] px-5 py-4">
           <div className="flex flex-wrap items-center gap-4">
             <p className="text-xs text-slate-400 tabular-nums">
-              Showing {filteredTotal} of {accounts.length} accounts in{' '}
-              <span className="text-slate-200">{activeGame?.name ?? 'inventory'}</span>
+              {t('Showing {filtered} of {total} accounts in', {
+                filtered: filteredTotal,
+                total: accounts.length,
+              })}{' '}
+              <span className="text-slate-200" dir="auto">
+                {activeGame?.name ?? t('inventory')}
+              </span>
             </p>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter email or customer..."
-                className="w-56 rounded-lg border border-[#222834] bg-[#0B0E13] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+                placeholder={t('Filter email or customer...')}
+                className="w-56 rounded-lg border border-[#222834] bg-[#0B0E13] py-1.5 ps-8 pe-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
               />
             </div>
           </div>
@@ -217,7 +232,7 @@ export function ManageAccountsPage() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.label)}
                 </button>
               );
             })}
@@ -234,17 +249,21 @@ export function ManageAccountsPage() {
           <div className="p-6">
             <EmptyState
               icon={AlertCircle}
-              title="Supabase connection required"
-              description="Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to manage live PlayStation accounts."
+              title={t('Supabase connection required')}
+              description={t(
+                'Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to manage live PlayStation accounts.'
+              )}
             />
           </div>
         ) : games.length === 0 ? (
           <div className="p-6">
             <EmptyState
               icon={Database}
-              title="No games in Supabase yet"
-              description="Click Import CSV to upload a file named after a game (e.g. FC27.csv) and create its accounts automatically."
-              actionLabel="Import Game CSV"
+              title={t('No games in Supabase yet')}
+              description={t(
+                'Click Import CSV to upload a file named after a game (e.g. FC27.csv) and create its accounts automatically.'
+              )}
+              actionLabel={t('Import Game CSV')}
               onAction={() => setIsCsvImportOpen(true)}
             />
           </div>
@@ -252,16 +271,18 @@ export function ManageAccountsPage() {
           <div className="p-6">
             <EmptyState
               icon={Database}
-              title="No matching accounts"
+              title={t('No matching accounts')}
               description={
                 searchQuery || availabilityFilter !== 'all'
-                  ? 'Try clearing your search or switching the availability filter.'
-                  : `No accounts exist yet for ${activeGame?.name ?? 'this game'}.`
+                  ? t('Try clearing your search or switching the availability filter.')
+                  : t('No accounts exist yet for {game}.', {
+                      game: activeGame?.name ?? t('this game'),
+                    })
               }
               actionLabel={
                 searchQuery || availabilityFilter !== 'all'
-                  ? 'Reset Filters'
-                  : 'Add First Account'
+                  ? t('Reset Filters')
+                  : t('Add First Account')
               }
               onAction={
                 searchQuery || availabilityFilter !== 'all'

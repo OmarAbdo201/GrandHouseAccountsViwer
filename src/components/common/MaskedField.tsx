@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
+import { usePreferences } from '../../context/PreferencesContext';
 import { useToast } from '../../context/ToastContext';
 import { useRevealTimer } from '../../hooks/useRevealTimer';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -23,6 +24,7 @@ export function MaskedField({
   compact = false,
 }: MaskedFieldProps) {
   const { showToast } = useToast();
+  const { t } = usePreferences();
   const { isRevealed, secondsLeft, reveal, hide } = useRevealTimer(15);
   const [copied, setCopied] = useState(false);
   const copyTimeoutRef = useRef<number | null>(null);
@@ -59,8 +61,8 @@ export function MaskedField({
       setCopied(true);
       showToast({
         variant: 'success',
-        title: `${label} copied`,
-        description: 'Copied to clipboard.',
+        title: t('{label} copied', { label: t(label) }),
+        description: t('Copied to clipboard.'),
       });
       if (copyTimeoutRef.current !== null) {
         window.clearTimeout(copyTimeoutRef.current);
@@ -72,8 +74,8 @@ export function MaskedField({
     } else {
       showToast({
         variant: 'error',
-        title: `Failed to copy ${label.toLowerCase()}`,
-        description: 'Clipboard access was denied or unavailable.',
+        title: t('Failed to copy {label}', { label: t(label) }),
+        description: t('Clipboard access was denied or unavailable.'),
       });
     }
   }
@@ -91,15 +93,15 @@ export function MaskedField({
 
         {isRevealed && secondsLeft > 0 ? (
           <span className="font-mono text-[11px] tabular-nums text-amber-400">
-            {secondsLeft}s
+            {t('{seconds}s', { seconds: secondsLeft })}
           </span>
         ) : null}
 
         <button
           type="button"
           onClick={handleToggleReveal}
-          title={isRevealed ? `Hide ${label}` : `Reveal ${label} for 15s`}
-          aria-label={isRevealed ? `Hide ${label}` : `Reveal ${label}`}
+          title={isRevealed ? t('Hide {label}', { label: t(label) }) : t('Reveal {label} for 15s', { label: t(label) })}
+          aria-label={isRevealed ? t('Hide {label}', { label: t(label) }) : t('Reveal {label}', { label: t(label) })}
           className="rounded p-1 text-slate-400 transition-colors hover:bg-[#1E2430] hover:text-slate-100"
         >
           {isRevealed ? (
@@ -112,8 +114,8 @@ export function MaskedField({
         <button
           type="button"
           onClick={handleCopy}
-          title={`Copy ${label}`}
-          aria-label={`Copy ${label}`}
+          title={t('Copy {label}', { label: t(label) })}
+          aria-label={t('Copy {label}', { label: t(label) })}
           className="rounded p-1 text-slate-400 transition-colors hover:bg-[#1E2430] hover:text-slate-100"
         >
           {copied ? (
@@ -131,11 +133,11 @@ export function MaskedField({
   return (
     <div className="rounded-lg border border-[#222834] bg-[#0B0E13] p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-400">{label}</span>
+        <span className="text-xs font-medium text-slate-400">{t(label)}</span>
         <div className="flex items-center gap-2">
           {isRevealed && secondsLeft > 0 ? (
             <span className="font-mono text-xs tabular-nums text-amber-400">
-              Auto-hide {secondsLeft}s
+              {t('Auto-hide {seconds}s', { seconds: secondsLeft })}
             </span>
           ) : null}
           <button
@@ -148,7 +150,7 @@ export function MaskedField({
             ) : (
               <Eye className="h-3 w-3" />
             )}
-            <span>{isRevealed ? 'Hide' : 'Reveal'}</span>
+            <span>{isRevealed ? t('Hide') : t('Reveal')}</span>
           </button>
           <button
             type="button"
@@ -160,7 +162,7 @@ export function MaskedField({
             ) : (
               <Copy className="h-3 w-3" />
             )}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
+            <span>{copied ? t('Copied') : t('Copy')}</span>
           </button>
         </div>
       </div>

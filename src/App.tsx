@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AccountsProvider } from './context/AccountsContext';
+import { PreferencesProvider } from './context/PreferencesContext';
 import { ToastProvider } from './context/ToastContext';
 import { AppLayout } from './layouts/AppLayout';
 import { ActivityHistoryPage } from './pages/ActivityHistoryPage';
@@ -14,6 +15,7 @@ import { SettingsPage } from './pages/SettingsPage';
 export default function App() {
   return (
     <BrowserRouter>
+      <PreferencesProvider>
       <ToastProvider>
         <AccountsProvider>
           <AppLayout>
@@ -30,6 +32,7 @@ export default function App() {
           <ToastContainer />
         </AccountsProvider>
       </ToastProvider>
+      </PreferencesProvider>
     </BrowserRouter>
   );
 }

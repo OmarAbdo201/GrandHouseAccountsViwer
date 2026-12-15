@@ -1,4 +1,5 @@
 import { AccountSlotKey, AccountSlotType, PlayStationPlatform } from '../types';
+import { translateStored as tr } from '../i18n/language';
 
 export interface SlotDefinition {
   key: AccountSlotKey;
@@ -13,43 +14,67 @@ export const ACCOUNT_SLOTS: readonly SlotDefinition[] = [
     key: 'ps5_primary_account_name',
     platform: PlayStationPlatform.PS5,
     accountType: AccountSlotType.PRIMARY,
-    label: 'PS5 Primary',
-    shortLabel: 'PS5 PRI',
+    get label() {
+      return tr('PS5 Primary');
+    },
+    get shortLabel() {
+      return tr('PS5 PRI');
+    },
   },
   {
     key: 'ps5_secondary_account_name',
     platform: PlayStationPlatform.PS5,
     accountType: AccountSlotType.SECONDARY,
-    label: 'PS5 Secondary',
-    shortLabel: 'PS5 SEC',
+    get label() {
+      return tr('PS5 Secondary');
+    },
+    get shortLabel() {
+      return tr('PS5 SEC');
+    },
   },
   {
     key: 'ps5_offline_account_name',
     platform: PlayStationPlatform.PS5,
     accountType: AccountSlotType.OFFLINE,
-    label: 'PS5 Offline',
-    shortLabel: 'PS5 OFF',
+    get label() {
+      return tr('PS5 Offline');
+    },
+    get shortLabel() {
+      return tr('PS5 OFF');
+    },
   },
   {
     key: 'ps4_primary_account_name',
     platform: PlayStationPlatform.PS4,
     accountType: AccountSlotType.PRIMARY,
-    label: 'PS4 Primary',
-    shortLabel: 'PS4 PRI',
+    get label() {
+      return tr('PS4 Primary');
+    },
+    get shortLabel() {
+      return tr('PS4 PRI');
+    },
   },
   {
     key: 'ps4_secondary_account_name',
     platform: PlayStationPlatform.PS4,
     accountType: AccountSlotType.SECONDARY,
-    label: 'PS4 Secondary',
-    shortLabel: 'PS4 SEC',
+    get label() {
+      return tr('PS4 Secondary');
+    },
+    get shortLabel() {
+      return tr('PS4 SEC');
+    },
   },
   {
     key: 'ps4_offline_account_name',
     platform: PlayStationPlatform.PS4,
     accountType: AccountSlotType.OFFLINE,
-    label: 'PS4 Offline',
-    shortLabel: 'PS4 OFF',
+    get label() {
+      return tr('PS4 Offline');
+    },
+    get shortLabel() {
+      return tr('PS4 OFF');
+    },
   },
 ] as const;
 

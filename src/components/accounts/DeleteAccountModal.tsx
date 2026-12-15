@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { ACCOUNT_SLOTS } from '../../config/slots.config';
+import { usePreferences } from '../../context/PreferencesContext';
 import { GamingAccountWithMeta } from '../../types';
 
 interface DeleteAccountModalProps {
@@ -16,6 +17,7 @@ export function DeleteAccountModal({
   onClose,
   onConfirmDelete,
 }: DeleteAccountModalProps) {
+  const { t } = usePreferences();
   const [confirmClearAssignments, setConfirmClearAssignments] = useState(false);
   const [typedEmail, setTypedEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export function DeleteAccountModal({
       await onConfirmDelete(account.id, hasActiveAssignments);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete account.');
+      setError(err instanceof Error ? err.message : t('Unable to delete account.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -71,10 +73,10 @@ export function DeleteAccountModal({
             </div>
             <div>
               <h2 id="delete-account-title" className="text-base font-semibold text-slate-100">
-                Delete Gaming Account
+                {t('Delete Gaming Account')}
               </h2>
               <p className="mt-1 text-xs text-slate-400">
-                Game: <span className="text-slate-200">{gameName ?? 'Game Sheet'}</span> · Audit history is preserved.
+                {t('Game:')} <span className="text-slate-200">{gameName ?? t('Game Sheet')}</span> · {t('Audit history is preserved.')}
               </p>
             </div>
           </div>
@@ -84,7 +86,7 @@ export function DeleteAccountModal({
             onClick={onClose}
             disabled={isSubmitting}
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-[#1A202B] hover:text-slate-100"
-            aria-label="Close delete confirmation"
+            aria-label={t('Close delete confirmation')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -92,7 +94,7 @@ export function DeleteAccountModal({
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div className="rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5">
-            <p className="text-xs text-slate-400">Target Account</p>
+            <p className="text-xs text-slate-400">{t('Target Account')}</p>
             <p className="mt-0.5 font-mono text-sm font-medium text-slate-100">
               {account.email}
             </p>
@@ -101,8 +103,13 @@ export function DeleteAccountModal({
           {hasActiveAssignments ? (
             <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5">
               <p className="text-xs font-medium text-amber-300">
-                Warning: This account has {activeSlots.length} active customer{' '}
-                {activeSlots.length === 1 ? 'assignment' : 'assignments'}.
+                {activeSlots.length === 1
+                  ? t('Warning: This account has {count} active customer assignment.', {
+                      count: activeSlots.length,
+                    })
+                  : t('Warning: This account has {count} active customer assignments.', {
+                      count: activeSlots.length,
+                    })}
               </p>
               <div className="space-y-1.5">
                 {activeSlots.map((slot) => (
@@ -110,7 +117,7 @@ export function DeleteAccountModal({
                     key={slot.label}
                     className="flex items-center justify-between text-xs text-slate-300"
                   >
-                    <span className="text-slate-400">{slot.label}</span>
+                    <span className="text-slate-400">{t(slot.label)}</span>
                     <span className="font-medium text-slate-100">{slot.customer}</span>
                   </div>
                 ))}
@@ -123,21 +130,24 @@ export function DeleteAccountModal({
                   className="mt-0.5 h-4 w-4 rounded border-[#333C4B] bg-[#0B0E13] accent-amber-500"
                 />
                 <span>
-                  I understand these active slots will be unassigned (each logged as{' '}
-                  <span className="font-mono text-amber-300">UNASSIGNED</span> in audit history) before removing the account.
+                  {t('I understand these active slots will be unassigned (each logged as')}{' '}
+                  <span className="font-mono text-amber-300">UNASSIGNED</span>{' '}
+                  {t('in audit history) before removing the account.')}
                 </span>
               </label>
             </div>
           ) : (
             <p className="text-xs text-slate-400">
-              This account currently has 0 active assignments. Deleting it logs{' '}
-              <span className="font-mono text-slate-300">ACCOUNT_DELETED</span> and preserves all historical audit entries.
+              {t('This account currently has 0 active assignments. Deleting it logs')}{' '}
+              <span className="font-mono text-slate-300">ACCOUNT_DELETED</span>{' '}
+              {t('and preserves all historical audit entries.')}
             </p>
           )}
 
           <div>
             <label htmlFor="confirm-delete-email" className="block text-xs font-medium text-slate-300">
-              Type <span className="font-mono text-slate-100">{account.email}</span> to confirm deletion
+              {t('Type')} <span className="font-mono text-slate-100">{account.email}</span>{' '}
+              {t('to confirm deletion')}
             </label>
             <input
               id="confirm-delete-email"
@@ -162,14 +172,14 @@ export function DeleteAccountModal({
               disabled={isSubmitting}
               className="rounded-lg border border-[#262D3A] px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-[#1A202B] whitespace-nowrap"
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
               disabled={!canDelete || isSubmitting}
               className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
             >
-              {isSubmitting ? 'Deleting...' : 'Delete Account'}
+              {isSubmitting ? t('Deleting...') : t('Delete Account')}
             </button>
           </div>
         </form>

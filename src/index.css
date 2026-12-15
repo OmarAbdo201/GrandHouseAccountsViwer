@@ -13,6 +13,17 @@
     color-scheme: dark;
   }
 
+  html.light {
+    color-scheme: light;
+  }
+
+  /* Arabic UI: Cairo for both body and display text. Latin/digits inside
+     Arabic screens keep Cairo's Latin glyphs, so phone numbers stay Western. */
+  html[lang="ar"] {
+    --font-display: 'Cairo', 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Cairo', 'DM Sans', system-ui, -apple-system, sans-serif;
+  }
+
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
   }
@@ -27,7 +38,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle custom scrollbar for dense dark tables */
+/* Subtle custom scrollbar for dense tables */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -44,4 +55,183 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #333c4b;
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #eef1f6;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #c3ccd9;
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #a7b4c8;
+}
+
+/*
+ * Day (light) theme.
+ *
+ * The dark UI was built with hard-coded hex/slate utility classes, so the
+ * light theme remaps those exact class tokens under html.light instead of
+ * rewriting every component. Night (dark) remains the default look, byte
+ * for byte. Selectors match whole class tokens only ([class~="..."]), so
+ * hover: variants are handled separately below and never leak.
+ */
+
+/* Page / app background */
+html.light [class~="bg-[#090B0E]"],
+html.light [class~="bg-[#090B0E]/95"],
+html.light [class~="bg-[#0B0E13]"],
+html.light [class~="bg-[#0C0F14]"],
+html.light [class~="bg-[#0D1016]"] {
+  background-color: #f4f6f9 !important;
+}
+
+/* Cards and panels */
+html.light [class~="bg-[#11141A]"] {
+  background-color: #ffffff !important;
+}
+
+html.light [class~="bg-[#11141A]/60"] {
+  background-color: rgb(255 255 255 / 0.6) !important;
+}
+
+/* Raised surfaces */
+html.light [class~="bg-[#131720]"],
+html.light [class~="bg-[#141820]"],
+html.light [class~="bg-[#151922]"],
+html.light [class~="bg-[#161A22]"],
+html.light [class~="bg-[#161B24]"],
+html.light [class~="bg-[#161C26]"],
+html.light [class~="bg-[#171C26]"],
+html.light [class~="bg-[#181D27]"] {
+  background-color: #eef1f6 !important;
+}
+
+/* Active / pressed surfaces */
+html.light [class~="bg-[#1A202B]"],
+html.light [class~="bg-[#1B212C]"],
+html.light [class~="bg-[#1B2230]"],
+html.light [class~="bg-[#1C222C]"],
+html.light [class~="bg-[#1C222D]"],
+html.light [class~="bg-[#1D2330]"],
+html.light [class~="bg-[#1E2430]"] {
+  background-color: #e2e8f0 !important;
+}
+
+/* Hover surfaces */
+html.light [class~="hover:bg-[#131720]"]:hover,
+html.light [class~="hover:bg-[#141820]"]:hover,
+html.light [class~="hover:bg-[#151922]"]:hover,
+html.light [class~="hover:bg-[#161B24]"]:hover,
+html.light [class~="hover:bg-[#181D27]"]:hover {
+  background-color: #e8edf4 !important;
+}
+
+html.light [class~="hover:bg-[#1A202B]"]:hover,
+html.light [class~="hover:bg-[#1B212C]"]:hover,
+html.light [class~="hover:bg-[#1C222C]"]:hover,
+html.light [class~="hover:bg-[#1C222D]"]:hover,
+html.light [class~="hover:bg-[#1D2330]"]:hover,
+html.light [class~="hover:bg-[#1E2430]"]:hover {
+  background-color: #dde5ef !important;
+}
+
+/* Borders and dividers */
+html.light [class~="border-[#1E2430]"],
+html.light [class~="border-[#1F2530]"],
+html.light [class~="border-[#222834]"],
+html.light [class~="border-[#262D3A]"],
+html.light [class~="border-[#262E3D]"] {
+  border-color: #d8dee8 !important;
+}
+
+html.light [class~="border-[#2B3444]"],
+html.light [class~="border-[#2E3646]"],
+html.light [class~="border-[#323B4D]"],
+html.light [class~="border-[#333C4B]"],
+html.light [class~="border-[#343E50]"],
+html.light [class~="border-[#364156]"],
+html.light [class~="border-[#39455A]"] {
+  border-color: #b9c4d6 !important;
+}
+
+html.light [class~="hover:border-[#2E3646]"]:hover,
+html.light [class~="hover:border-[#323B4D]"]:hover,
+html.light [class~="hover:border-[#343E50]"]:hover,
+html.light [class~="hover:border-[#364156]"]:hover,
+html.light [class~="hover:border-[#39455A]"]:hover {
+  border-color: #9fb0c9 !important;
+}
+
+html.light [class~="divide-[#1A202B]"] > :not([hidden]) ~ :not([hidden]),
+html.light [class~="divide-[#1E2430]"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* Text */
+html.light [class~="text-slate-100"],
+html.light [class~="text-slate-200"] {
+  color: #0f172a !important;
+}
+
+html.light [class~="text-slate-300"] {
+  color: #1e293b !important;
+}
+
+html.light [class~="text-slate-400"] {
+  color: #475569 !important;
+}
+
+html.light [class~="text-slate-500"] {
+  color: #64748b !important;
+}
+
+html.light [class~="text-slate-600"] {
+  color: #94a3b8 !important;
+}
+
+html.light [class~="hover:text-slate-100"]:hover,
+html.light [class~="hover:text-slate-200"]:hover {
+  color: #0f172a !important;
+}
+
+html.light [class~="placeholder:text-slate-500"]::placeholder,
+html.light [class~="placeholder:text-slate-600"]::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Accent text darkened for light backgrounds */
+html.light [class~="text-emerald-300"],
+html.light [class~="text-emerald-400"],
+html.light [class~="text-emerald-400/90"] {
+  color: #047857 !important;
+}
+
+html.light [class~="hover:text-emerald-300"]:hover {
+  color: #065f46 !important;
+}
+
+html.light [class~="text-amber-200"],
+html.light [class~="text-amber-300"],
+html.light [class~="text-amber-400"] {
+  color: #b45309 !important;
+}
+
+html.light [class~="text-red-200"],
+html.light [class~="text-red-300"],
+html.light [class~="text-red-400"] {
+  color: #b91c1c !important;
+}
+
+html.light [class~="hover:text-red-300"]:hover,
+html.light [class~="hover:text-white"]:hover {
+  color: #991b1b !important;
+}
+
+html.light [class~="text-sky-300"],
+html.light [class~="text-sky-300/90"],
+html.light [class~="text-sky-400"] {
+  color: #0369a1 !important;
 }

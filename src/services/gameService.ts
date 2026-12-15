@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { translateStored as tr } from '../i18n/language';
 import {
   AccountSlotAssignment,
   AccountSlotType,
@@ -39,7 +40,7 @@ interface SupabaseAccountRow {
 function assertSupabaseReady(): NonNullable<typeof supabase> {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error(
-      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.'
+      tr('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.')
     );
   }
   return supabase;
@@ -95,7 +96,7 @@ export async function createGame(
   const cleanName = normalizeGameName(input.name);
   const slug = input.slug ? toGameSlug(input.slug) : toGameSlug(cleanName);
   if (!slug) {
-    throw new Error('Could not generate a valid slug for this game name.');
+    throw new Error(tr('Could not generate a valid slug for this game name.'));
   }
 
   const duplicate = existingGames.some(
@@ -104,7 +105,7 @@ export async function createGame(
       normalizeGameName(g.name).toLowerCase() === cleanName.toLowerCase()
   );
   if (duplicate) {
-    throw new Error(`Game "${cleanName}" already exists.`);
+    throw new Error(tr('Game "{name}" already exists.', { name: cleanName }));
   }
 
   const client = assertSupabaseReady();
@@ -143,7 +144,7 @@ export async function resolveOrCreateGameInSupabase(
   });
 
   if (error || !data) {
-    throw new Error(error?.message || 'Unable to resolve or create target game.');
+    throw new Error(error?.message || tr('Unable to resolve or create target game.'));
   }
 
   const payload = data as {

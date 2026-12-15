@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Gamepad2, Plus } from 'lucide-react';
+import { usePreferences } from '../../context/PreferencesContext';
 import { Game } from '../../types';
 import { AddGameModal } from './AddGameModal';
 
@@ -18,14 +19,15 @@ export function GameSelector({
   onAddGame,
   isLoading = false,
 }: GameSelectorProps) {
+  const { t } = usePreferences();
   const [isAddOpen, setIsAddOpen] = useState(false);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222834] bg-[#11141A] px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-2 flex items-center gap-2 text-xs font-medium text-slate-400">
+        <div className="me-2 flex items-center gap-2 text-xs font-medium text-slate-400">
           <Gamepad2 className="h-4 w-4 text-slate-400" />
-          <span className="whitespace-nowrap">Game Sheet</span>
+          <span className="whitespace-nowrap">{t('Game Sheet')}</span>
         </div>
 
         {isLoading ? (
@@ -35,7 +37,7 @@ export function GameSelector({
             <div className="h-8 w-20 animate-pulse rounded-lg bg-[#1A202B]" />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Games">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t('Games')}>
             {games.map((game) => {
               const isActive = game.id === activeGameId;
               return (
@@ -65,7 +67,7 @@ export function GameSelector({
         className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#343E50] hover:bg-[#1C222C] whitespace-nowrap shrink-0"
       >
         <Plus className="h-3.5 w-3.5" />
-        <span>Add Game</span>
+        <span>{t('Add Game')}</span>
       </button>
 
       <AddGameModal

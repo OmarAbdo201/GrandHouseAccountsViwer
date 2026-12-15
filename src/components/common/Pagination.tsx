@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { usePreferences } from '../../context/PreferencesContext';
 
 interface PaginationProps {
   page: number;
@@ -18,6 +19,7 @@ export function Pagination({
   onPageChange,
   onPageSizeChange,
 }: PaginationProps) {
+  const { t } = usePreferences();
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const startItem = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
   const endItem = Math.min(totalItems, page * pageSize);
@@ -26,13 +28,15 @@ export function Pagination({
     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#1F2530] px-5 py-3.5 text-xs text-slate-400">
       <div className="flex items-center gap-3">
         <span className="tabular-nums">
-          Showing <strong className="font-medium text-slate-200">{startItem}</strong>–
-          <strong className="font-medium text-slate-200">{endItem}</strong> of{' '}
-          <strong className="font-medium text-slate-200">{totalItems}</strong>
+          {t('Showing {start}–{end} of {total}', {
+            start: startItem,
+            end: endItem,
+            total: totalItems,
+          })}
         </span>
 
         <label className="flex items-center gap-1.5">
-          <span>Rows</span>
+          <span>{t('Rows')}</span>
           <select
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
@@ -54,8 +58,8 @@ export function Pagination({
           disabled={page <= 1}
           className="inline-flex items-center gap-1 rounded-md border border-[#262D3A] bg-[#161A22] px-2.5 py-1.5 font-medium text-slate-300 transition-colors hover:bg-[#1D2330] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          <span>Previous</span>
+          <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+          <span>{t('Previous')}</span>
         </button>
 
         <span className="px-2 font-mono tabular-nums text-slate-300">
@@ -68,8 +72,8 @@ export function Pagination({
           disabled={page >= totalPages}
           className="inline-flex items-center gap-1 rounded-md border border-[#262D3A] bg-[#161A22] px-2.5 py-1.5 font-medium text-slate-300 transition-colors hover:bg-[#1D2330] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
         >
-          <span>Next</span>
-          <ChevronRight className="h-3.5 w-3.5" />
+          <span>{t('Next')}</span>
+          <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
         </button>
       </div>
     </div>

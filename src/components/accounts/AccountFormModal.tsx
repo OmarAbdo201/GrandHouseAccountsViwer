@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, X } from 'lucide-react';
+import { usePreferences } from '../../context/PreferencesContext';
 import { Game, GamingAccountWithMeta } from '../../types';
 import { isValidEmail } from '../../utils/validators';
 
@@ -32,6 +33,7 @@ export function AccountFormModal({
   onCreate,
   onUpdate,
 }: AccountFormModalProps) {
+  const { t } = usePreferences();
   const [gameId, setGameId] = useState(defaultGameId);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -60,7 +62,7 @@ export function AccountFormModal({
 
   if (!isOpen) return null;
 
-  const gameName = games.find((g) => g.id === gameId)?.name ?? 'Selected Game';
+  const gameName = games.find((g) => g.id === gameId)?.name ?? t('Selected Game');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -68,25 +70,25 @@ export function AccountFormModal({
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !isValidEmail(trimmedEmail)) {
-      setError('Please enter a valid PlayStation account email address.');
+      setError(t('Please enter a valid PlayStation account email address.'));
       return;
     }
 
     if (mode === 'create') {
       if (!gameId) {
-        setError('Please select a game.');
+        setError(t('Please select a game.'));
         return;
       }
       if (password.trim().length < 6) {
-        setError('Password must be at least 6 characters.');
+        setError(t('Password must be at least 6 characters.'));
         return;
       }
       if (!backupCodes.trim()) {
-        setError('Backup codes are required.');
+        setError(t('Backup codes are required.'));
         return;
       }
     } else if (password.trim().length > 0 && password.trim().length < 6) {
-      setError('New password must be at least 6 characters.');
+      setError(t('New password must be at least 6 characters.'));
       return;
     }
 
@@ -108,7 +110,7 @@ export function AccountFormModal({
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save account.');
+      setError(err instanceof Error ? err.message : t('Unable to save account.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -125,12 +127,15 @@ export function AccountFormModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="account-form-title" className="text-lg font-semibold text-slate-100">
-              {mode === 'create' ? 'Add Gaming Account' : 'Edit Account Credentials'}
+              {mode === 'create' ? t('Add Gaming Account') : t('Edit Account Credentials')}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               {mode === 'create'
-                ? 'Credentials are stored in Supabase and only visible to admins.'
-                : `Updating ${gameName} account · Leave password or backup codes blank to keep existing secrets.`}
+                ? t('Credentials are stored in Supabase and only visible to admins.')
+                : t(
+                    'Updating {gameName} account · Leave password or backup codes blank to keep existing secrets.',
+                    { gameName }
+                  )}
             </p>
           </div>
           <button
@@ -138,7 +143,7 @@ export function AccountFormModal({
             onClick={onClose}
             disabled={isSubmitting}
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-[#1A202B] hover:text-slate-100"
-            aria-label="Close modal"
+            aria-label={t('Close modal')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -148,7 +153,7 @@ export function AccountFormModal({
           {/* Game Selector */}
           <div>
             <label htmlFor="account-game-select" className="block text-xs font-medium text-slate-300">
-              Game Sheet
+              {t('Game Sheet')}
             </label>
             {mode === 'create' ? (
               <select
@@ -165,7 +170,7 @@ export function AccountFormModal({
               </select>
             ) : (
               <div className="mt-1.5 rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5 text-sm text-slate-300">
-                {gameName} <span className="ml-2 text-xs text-slate-500">(Slot assignments preserved)</span>
+                {gameName} <span className="ms-2 text-xs text-slate-500">{t('(Slot assignments preserved)')}</span>
               </div>
             )}
           </div>
@@ -173,7 +178,7 @@ export function AccountFormModal({
           {/* Account Email */}
           <div>
             <label htmlFor="account-email-input" className="block text-xs font-medium text-slate-300">
-              Account Email
+              {t('Account Email')}
             </label>
             <input
               id="account-email-input"
@@ -189,7 +194,7 @@ export function AccountFormModal({
           {/* Password */}
           <div>
             <label htmlFor="account-password-input" className="block text-xs font-medium text-slate-300">
-              {mode === 'create' ? 'Password' : 'New Password (optional)'}
+              {mode === 'create' ? t('Password') : t('New Password (optional)')}
             </label>
             <div className="relative mt-1.5">
               <input
@@ -199,18 +204,18 @@ export function AccountFormModal({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={
                   mode === 'create'
-                    ? 'Enter PSN password'
-                    : 'Leave blank to preserve existing password'
+                    ? t('Enter PSN password')
+                    : t('Leave blank to preserve existing password')
                 }
                 autoComplete="new-password"
-                className="w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] py-2.5 pl-3.5 pr-10 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] py-2.5 ps-3.5 pe-10 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 required={mode === 'create'}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-200"
-                aria-label={showPassword ? 'Hide password input' : 'Show password input'}
+                className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-200"
+                aria-label={showPassword ? t('Hide password input') : t('Show password input')}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -220,7 +225,7 @@ export function AccountFormModal({
           {/* Backup Codes */}
           <div>
             <label htmlFor="account-backup-input" className="block text-xs font-medium text-slate-300">
-              {mode === 'create' ? 'Backup Codes' : 'New Backup Codes (optional)'}
+              {mode === 'create' ? t('Backup Codes') : t('New Backup Codes (optional)')}
             </label>
             <textarea
               id="account-backup-input"
@@ -229,8 +234,8 @@ export function AccountFormModal({
               onChange={(e) => setBackupCodes(e.target.value)}
               placeholder={
                 mode === 'create'
-                  ? 'e.g. CODE-1001; CODE-1002; CODE-1003'
-                  : 'Leave blank to preserve existing backup codes'
+                  ? t('e.g. CODE-1001; CODE-1002; CODE-1003')
+                  : t('Leave blank to preserve existing backup codes')
               }
               className="mt-1.5 w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] px-3.5 py-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               required={mode === 'create'}
@@ -239,7 +244,7 @@ export function AccountFormModal({
 
           <div className="flex items-center gap-2 rounded-lg border border-[#222834] bg-[#0B0E13] px-3 py-2 text-xs text-slate-400">
             <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            <span>Plaintext credentials are never sent directly to database tables.</span>
+            <span>{t('Plaintext credentials are never sent directly to database tables.')}</span>
           </div>
 
           {error ? (
@@ -255,7 +260,7 @@ export function AccountFormModal({
               disabled={isSubmitting}
               className="rounded-lg border border-[#262D3A] px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-[#1A202B] whitespace-nowrap"
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="submit"
@@ -263,10 +268,10 @@ export function AccountFormModal({
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-50 whitespace-nowrap"
             >
               {isSubmitting
-                ? 'Encrypting & Saving...'
+                ? t('Encrypting & Saving...')
                 : mode === 'create'
-                ? 'Save Account'
-                : 'Save Changes'}
+                ? t('Save Account')
+                : t('Save Changes')}
             </button>
           </div>
         </form>

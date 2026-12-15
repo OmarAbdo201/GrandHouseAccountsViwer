@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { usePreferences } from '../../context/PreferencesContext';
 import { ToastVariant, useToast } from '../../context/ToastContext';
 
 const VARIANT_STYLES: Record<ToastVariant, { border: string; icon: React.ReactNode }> = {
@@ -23,12 +24,13 @@ const VARIANT_STYLES: Record<ToastVariant, { border: string; icon: React.ReactNo
 
 export function ToastContainer() {
   const { toasts, dismissToast } = useToast();
+  const { t } = usePreferences();
 
   if (toasts.length === 0) return null;
 
   return (
     <div
-      className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
+      className="pointer-events-none fixed bottom-5 end-5 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -53,7 +55,7 @@ export function ToastContainer() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               className="rounded p-1 text-slate-500 transition-colors hover:bg-[#1E2430] hover:text-slate-200"
-              aria-label="Dismiss notification"
+              aria-label={t('Dismiss notification')}
             >
               <X className="h-3.5 w-3.5" />
             </button>

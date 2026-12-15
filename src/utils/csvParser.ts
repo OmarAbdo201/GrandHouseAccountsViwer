@@ -1,4 +1,5 @@
 import { ACCOUNT_SLOTS } from '../config/slots.config';
+import { translateStored as tr } from '../i18n/language';
 import {
   CSV_REQUIRED_HEADERS,
   CsvAccountRow,
@@ -101,7 +102,7 @@ export function buildCsvPreview(
 
   if (matrix.length === 0) {
     return {
-      headersError: 'The uploaded CSV file is empty.',
+      headersError: tr('The uploaded CSV file is empty.'),
       rows: [],
       summary: {
         totalRows: 0,
@@ -133,7 +134,9 @@ export function buildCsvPreview(
   const missingHeaders = CSV_REQUIRED_HEADERS.filter((h) => !headerIndexMap.has(h));
   if (missingHeaders.length > 0) {
     return {
-      headersError: `Missing required CSV columns: ${missingHeaders.join(', ')}`,
+      headersError: tr('Missing required CSV columns: {columns}', {
+        columns: missingHeaders.join(', '),
+      }),
       rows: [],
       summary: {
         totalRows: 0,
@@ -184,7 +187,10 @@ export function buildCsvPreview(
 
     if (rawRow.length !== matrix[0].length) {
       errors.push(
-        `Column count mismatch (expected ${matrix[0].length}, got ${rawRow.length})`
+        tr('Column count mismatch (expected {expected}, got {actual})', {
+          expected: matrix[0].length,
+          actual: rawRow.length,
+        })
       );
     }
 
@@ -198,17 +204,17 @@ export function buildCsvPreview(
     const backupCodes = getCol('backup_codes').trim();
 
     if (!email) {
-      errors.push('Email is required');
+      errors.push(tr('Email is required'));
     } else if (!isValidEmail(email)) {
-      errors.push('Invalid email format');
+      errors.push(tr('Invalid email format'));
     }
 
     if (!password.trim()) {
-      errors.push('Password is required');
+      errors.push(tr('Password is required'));
     }
 
     if (!backupCodes) {
-      errors.push('Backup codes are required');
+      errors.push(tr('Backup codes are required'));
     }
 
     const rowData: CsvAccountRow = {
@@ -244,12 +250,18 @@ export function buildCsvPreview(
 
       customerNames.push(customer);
       if (customer.length > 80) {
-        errors.push(`${slot.label} customer name exceeds 80 characters`);
+        errors.push(
+          tr('{slot} customer name exceeds 80 characters', { slot: slot.label })
+        );
       }
 
       const normCust = normalizeCustomerName(customer);
       if (rowCustomerSeen.has(normCust)) {
-        warnings.push(`Same customer (${customer}) appears in multiple slots on this row`);
+        warnings.push(
+          tr('Same customer ({customer}) appears in multiple slots on this row', {
+            customer,
+          })
+        );
       }
       rowCustomerSeen.add(normCust);
 
@@ -277,7 +289,7 @@ export function buildCsvPreview(
     const isDuplicateInGame = Boolean(existingAccount);
 
     if (isDuplicateInCsv) {
-      errors.push('Duplicate email inside this CSV file');
+      errors.push(tr('Duplicate email inside this CSV file'));
     }
 
     const potentialSlotConflicts: CsvSlotConflict[] = [];
@@ -304,7 +316,7 @@ export function buildCsvPreview(
     }
 
     if (isDuplicateInGame && conflictPolicy === 'error') {
-      errors.push('Account email already exists in this game');
+      errors.push(tr('Account email already exists in this game'));
     }
 
     let action: CsvRowPreview['action'] = 'insert';
@@ -452,7 +464,15 @@ export function downloadCsvErrorReport(
         row.slotConflicts
           .map(
             (c) =>
-              `${c.platform} ${c.accountType} conflict (existing: ${c.existingCustomer}, csv: ${c.incomingCustomer})`
+              tr(
+                '{platform} {accountType} conflict (existing: {existingCustomer}, csv: {incomingCustomer})',
+                {
+                  platform: c.platform,
+                  accountType: c.accountType,
+                  existingCustomer: c.existingCustomer,
+                  incomingCustomer: c.incomingCustomer,
+                }
+              )
           )
           .join('; ')
       );
@@ -461,7 +481,7 @@ export function downloadCsvErrorReport(
     return [
       sanitizeCsvCell(row.rowNumber),
       sanitizeCsvCell(row.email),
-      sanitizeCsvCell(reasons.join(' | ') || 'Unknown error'),
+      sanitizeCsvCell(reasons.join(' | ') || tr('Unknown error')),
       sanitizeCsvCell(row.status),
     ].join(',');
   });

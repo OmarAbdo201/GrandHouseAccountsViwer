@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { translateStored as tr } from '../i18n/language';
 import {
   AccountSlotKey,
   CsvConflictPolicy,
@@ -78,7 +79,7 @@ export async function runBulkCsvImportSupabase(params: {
 }): Promise<CsvImportSummary> {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error(
-      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+      tr('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
     );
   }
 
@@ -100,7 +101,7 @@ export async function runBulkCsvImportSupabase(params: {
         rowNumber: row.rowNumber,
         email: row.email,
         status: 'rejected',
-        reason: row.errors.join('; ') || 'Validation failed',
+        reason: row.errors.join('; ') || tr('Validation failed'),
         assignmentsCreated: 0,
         slotConflicts: [],
       });
@@ -162,7 +163,8 @@ export async function runBulkCsvImportSupabase(params: {
     }) as { data: RpcBatchResponse | null; error: { message: string } | null };
 
     if (error || !data) {
-      throw new Error(error?.message || `Batch ${batchIndex} failed during import.`);
+      throw new Error(error?.message ||
+        tr('Batch {batch} failed during import.', { batch: batchIndex }));
     }
 
     importedCount += data.imported_count ?? 0;

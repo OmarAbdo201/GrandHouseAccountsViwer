@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAccountsContext } from '../../context/AccountsContext';
+import { usePreferences } from '../../context/PreferencesContext';
 import { useToast } from '../../context/ToastContext';
 import { CsvImportProgress } from '../../services/csvService';
 import { findGameByNormalizedName } from '../../services/gameService';
@@ -66,6 +67,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
     importCsvForGame,
   } = useAccountsContext();
   const { showToast } = useToast();
+  const { t } = usePreferences();
 
   const [fileName, setFileName] = useState('');
   const [detectedGameName, setDetectedGameName] = useState('');
@@ -128,7 +130,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
           setImportError(
             err instanceof Error
               ? err.message
-              : 'Unable to check existing accounts in Supabase.'
+              : t('Unable to check existing accounts in Supabase.')
           );
         }
       } finally {
@@ -168,7 +170,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
     setAllowSlotOverwrite(false);
 
     if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv') {
-      setImportError('Please select a valid .csv file named after the target game (e.g. FC27.csv).');
+      setImportError(t('Please select a valid .csv file named after the target game (e.g. FC27.csv).'));
       return;
     }
 
@@ -179,7 +181,10 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
 
     if (nameValidation) {
       setFilenameError(
-        `Invalid game name detected from "${file.name}": ${nameValidation}`
+        t('Invalid game name detected from "{fileName}": {error}', {
+          fileName: file.name,
+          error: nameValidation,
+        })
       );
       setRawCsvText('');
       return;
@@ -189,7 +194,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
       const text = await file.text();
       setRawCsvText(text);
     } catch {
-      setImportError('Failed to read the selected CSV file.');
+      setImportError(t('Failed to read the selected CSV file.'));
     }
   }
 
@@ -207,7 +212,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
 
     if (conflictPolicy === 'update' && !confirmUpdateExisting) {
       setImportError(
-        'Please explicitly confirm updating existing accounts before continuing.'
+        t('Please explicitly confirm updating existing accounts before continuing.')
       );
       return;
     }
@@ -241,12 +246,22 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
           summary.failedCount > 0 || summary.rejectedCount > 0
             ? 'warning'
             : 'success',
-        title: `CSV import completed (${summary.game.name})`,
-        description: `${summary.importedCount} imported, ${summary.assignmentsCreatedCount} assignments, ${summary.skippedCount} skipped, ${summary.rejectedCount} rejected.`,
+        title: t('CSV import completed ({gameName})', {
+          gameName: summary.game.name,
+        }),
+        description: t(
+          '{imported} imported, {assignments} assignments, {skipped} skipped, {rejected} rejected.',
+          {
+            imported: summary.importedCount,
+            assignments: summary.assignmentsCreatedCount,
+            skipped: summary.skippedCount,
+            rejected: summary.rejectedCount,
+          }
+        ),
       });
     } catch (err) {
       setImportError(
-        err instanceof Error ? err.message : 'Bulk CSV import failed.'
+        err instanceof Error ? err.message : t('Bulk CSV import failed.')
       );
     } finally {
       setIsImporting(false);
@@ -295,12 +310,14 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
               id="csv-import-title"
               className="font-display text-lg font-semibold text-slate-100"
             >
-              Import Game Accounts from CSV
+              {t('Import Game Accounts from CSV')}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Game name is detected automatically from the CSV filename (e.g.{' '}
-              <span className="font-mono text-slate-300">FC27.csv</span> →{' '}
-              <span className="text-slate-200">FC27</span>) and saved directly to Supabase.
+              {t('Game name is detected automatically from the CSV filename (e.g.')}{' '}
+              <span className="font-mono text-slate-300">FC27.csv</span>{' '}
+              <span className="inline-block rtl:rotate-180">→</span>{' '}
+              <span className="text-slate-200">FC27</span>
+              {t(') and saved directly to Supabase.')}
             </p>
           </div>
           <button
@@ -308,7 +325,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
             onClick={onClose}
             disabled={isImporting}
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-[#1A202B] hover:text-slate-100 disabled:opacity-40"
-            aria-label="Close CSV import modal"
+            aria-label={t('Close CSV import modal')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -318,7 +335,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
           {!isSupabaseReady ? (
             <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs text-red-300">
-              Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to import CSV files.
+              {t('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to import CSV files.')}
             </div>
           ) : null}
 
@@ -330,33 +347,35 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Automatic Filename-to-Game Detection
+                  {t('Automatic Filename-to-Game Detection')}
                 </p>
                 {fileName && detectedGameName && !filenameError ? (
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono text-slate-300">{fileName}</span>
-                    <span className="text-slate-500">→</span>
+                    <span className="inline-block text-slate-500 rtl:rotate-180">→</span>
                     <span className="font-semibold text-emerald-300">
                       {detectedGameName}
                     </span>
                     <span className="font-mono text-[11px] text-slate-500">
-                      (slug: {toGameSlug(detectedGameName)})
+                      {t('(slug: {slug})', { slug: toGameSlug(detectedGameName) })}
                     </span>
                     <span className="text-slate-500">·</span>
                     {matchedExistingGame ? (
                       <span className="text-sky-300">
-                        Matched existing game ({matchedExistingGame.name})
-                        {isLoadingTarget ? ' · checking accounts...' : ''}
+                        {t('Matched existing game ({gameName})', {
+                          gameName: matchedExistingGame.name,
+                        })}
+                        {isLoadingTarget ? t(' · checking accounts...') : ''}
                       </span>
                     ) : (
                       <span className="text-emerald-400">
-                        New game (will be created automatically on confirmation)
+                        {t('New game (will be created automatically on confirmation)')}
                       </span>
                     )}
                   </div>
                 ) : (
                   <p className="mt-1 text-xs text-slate-400">
-                    Upload a 9-column UTF-8 CSV file named after its game (for example:{' '}
+                    {t('Upload a 9-column UTF-8 CSV file named after its game (for example:')}{' '}
                     <span className="font-mono text-slate-300">FC27.csv</span>,{' '}
                     <span className="font-mono text-slate-300">GTA VI.csv</span>,{' '}
                     <span className="font-mono text-slate-300">PES19.csv</span>).
@@ -371,7 +390,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
               className="inline-flex items-center gap-2 rounded-lg border border-[#262D3A] bg-[#161A22] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1E2430] whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Download 9-Column Template</span>
+              <span>{t('Download 9-Column Template')}</span>
             </button>
           </div>
 
@@ -398,15 +417,15 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
             >
               <Upload className="h-6 w-6 text-slate-400" />
               <p className="mt-2.5 text-sm font-medium text-slate-200">
-                Drag and drop a game CSV file here, or browse
+                {t('Drag and drop a game CSV file here, or browse')}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Supports UTF-8 BOM, Arabic customer names, quoted fields with commas, and Windows/Unix line endings.
+                {t('Supports UTF-8 BOM, Arabic customer names, quoted fields with commas, and Windows/Unix line endings.')}
               </p>
 
               <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#262D3A] bg-[#161A22] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1E2430]">
                 <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
-                <span>{fileName ? 'Choose Different CSV File' : 'Select CSV File'}</span>
+                <span>{fileName ? t('Choose Different CSV File') : t('Select CSV File')}</span>
                 <input
                   type="file"
                   accept=".csv,text/csv"
@@ -421,8 +440,11 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
 
               {fileName && parsedDoc && !filenameError ? (
                 <p className="mt-3 font-mono text-xs text-emerald-300 tabular-nums">
-                  {fileName} · Detected game: {detectedGameName} ·{' '}
-                  {parsedDoc.summary.totalRows} data rows
+                  {t('{fileName} · Detected game: {gameName} · {count} data rows', {
+                    fileName,
+                    gameName: detectedGameName,
+                    count: parsedDoc.summary.totalRows,
+                  })}
                 </p>
               ) : null}
             </div>
@@ -438,7 +460,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
           {parsedDoc && !parsedDoc.headersError && !importSummary ? (
             <div className="space-y-3 rounded-xl border border-[#222834] bg-[#0B0E13] p-4">
               <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Duplicate & Conflict Handling Policy
+                {t('Duplicate & Conflict Handling Policy')}
               </span>
               <div className="grid gap-2.5 md:grid-cols-3">
                 {POLICY_OPTIONS.map((opt) => {
@@ -453,7 +475,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                         setConfirmUpdateExisting(false);
                         if (opt.value !== 'update') setAllowSlotOverwrite(false);
                       }}
-                      className={`rounded-lg border p-3 text-left transition-colors ${
+                      className={`rounded-lg border p-3 text-start transition-colors ${
                         active
                           ? 'border-emerald-500/50 bg-emerald-500/10'
                           : 'border-[#222834] bg-[#11141A] hover:border-[#323B4D]'
@@ -464,10 +486,10 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                           active ? 'text-emerald-300' : 'text-slate-200'
                         }`}
                       >
-                        {opt.title}
+                        {t(opt.title)}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-400">
-                        {opt.description}
+                        {t(opt.description)}
                       </p>
                     </button>
                   );
@@ -486,12 +508,15 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                       className="mt-0.5 h-4 w-4 rounded border-[#333C4B] bg-[#0B0E13] accent-amber-500"
                     />
                     <span>
-                      I confirm updating credentials and empty slots on{' '}
-                      <strong>{parsedDoc.summary.willUpdateCount}</strong> existing{' '}
+                      {t('I confirm updating credentials and empty slots on')}{' '}
+                      <strong>{parsedDoc.summary.willUpdateCount}</strong>{' '}
                       {parsedDoc.summary.willUpdateCount === 1
-                        ? 'account'
-                        : 'accounts'}{' '}
-                      in {matchedExistingGame?.name ?? detectedGameName}.
+                        ? t('existing account in {gameName}.', {
+                            gameName: matchedExistingGame?.name ?? detectedGameName,
+                          })
+                        : t('existing accounts in {gameName}.', {
+                            gameName: matchedExistingGame?.name ?? detectedGameName,
+                          })}
                     </span>
                   </label>
 
@@ -505,11 +530,11 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                         className="mt-0.5 h-4 w-4 rounded border-[#333C4B] bg-[#0B0E13] accent-amber-500"
                       />
                       <span>
-                        Also overwrite{' '}
+                        {t('Also overwrite')}{' '}
                         <strong>
                           {parsedDoc.summary.potentialSlotConflictsCount}
                         </strong>{' '}
-                        conflicting occupied slots (unchecked preserves existing customers and reports conflicts).
+                        {t('conflicting occupied slots (unchecked preserves existing customers and reports conflicts).')}
                       </span>
                     </label>
                   ) : null}
@@ -536,31 +561,31 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <div className="rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5">
-                  <p className="text-[11px] text-slate-400">Will Import</p>
+                  <p className="text-[11px] text-slate-400">{t('Will Import')}</p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-400">
                     {parsedDoc.summary.willImportCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5">
-                  <p className="text-[11px] text-slate-400">Will Update</p>
+                  <p className="text-[11px] text-slate-400">{t('Will Update')}</p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-400">
                     {parsedDoc.summary.willUpdateCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5">
-                  <p className="text-[11px] text-slate-400">Will Skip</p>
+                  <p className="text-[11px] text-slate-400">{t('Will Skip')}</p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-300">
                     {parsedDoc.summary.willSkipCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5">
-                  <p className="text-[11px] text-slate-400">Will Reject</p>
+                  <p className="text-[11px] text-slate-400">{t('Will Reject')}</p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-red-400">
                     {parsedDoc.summary.willRejectCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#0B0E13] px-3.5 py-2.5">
-                  <p className="text-[11px] text-slate-400">Assignments</p>
+                  <p className="text-[11px] text-slate-400">{t('Assignments')}</p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
                     {parsedDoc.summary.assignmentsToCreateCount}
                   </p>
@@ -573,18 +598,25 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                     <div>
                       <p className="font-medium">
-                        Duplicate customer names detected (will be normalized and linked to the same customer record):
+                        {t('Duplicate customer names detected (will be normalized and linked to the same customer record):')}
                       </p>
                       <p className="mt-1 text-slate-300">
                         {parsedDoc.summary.duplicateCustomerWarnings
                           .slice(0, 6)
                           .map(
                             (w) =>
-                              `${w.displayName} (${w.occurrences} slots across rows ${w.rowNumbers.join(', ')})`
+                              t('{name} ({count} slots across rows {rows})', {
+                                name: w.displayName,
+                                count: w.occurrences,
+                                rows: w.rowNumbers.join(', '),
+                              })
                           )
                           .join(' · ')}
                         {parsedDoc.summary.duplicateCustomerWarnings.length > 6
-                          ? ` · +${parsedDoc.summary.duplicateCustomerWarnings.length - 6} more`
+                          ? t(' · +{count} more', {
+                              count:
+                                parsedDoc.summary.duplicateCustomerWarnings.length - 6,
+                            })
                           : ''}
                       </p>
                     </div>
@@ -594,15 +626,15 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
 
               <div className="overflow-hidden rounded-xl border border-[#222834] bg-[#0B0E13]">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full text-start text-xs">
                     <thead>
                       <tr className="border-b border-[#1F2530] bg-[#11141A] text-slate-400">
-                        <th className="px-3.5 py-2.5">Row #</th>
-                        <th className="px-3.5 py-2.5">Email</th>
-                        <th className="px-3 py-2.5 text-right">Slots</th>
-                        <th className="px-3.5 py-2.5">Customer Names</th>
-                        <th className="px-3.5 py-2.5">Action</th>
-                        <th className="px-3.5 py-2.5">Validation / Warnings</th>
+                        <th className="px-3.5 py-2.5">{t('Row #')}</th>
+                        <th className="px-3.5 py-2.5">{t('Email')}</th>
+                        <th className="px-3 py-2.5 text-end">{t('Slots')}</th>
+                        <th className="px-3.5 py-2.5">{t('Customer Names')}</th>
+                        <th className="px-3.5 py-2.5">{t('Action')}</th>
+                        <th className="px-3.5 py-2.5">{t('Validation / Warnings')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1A202B]">
@@ -618,12 +650,12 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
 
                         const statusText =
                           row.action === 'reject'
-                            ? 'Reject'
+                            ? t('Reject')
                             : row.action === 'skip'
-                            ? 'Skip Existing'
+                            ? t('Skip Existing')
                             : row.action === 'update'
-                            ? 'Update'
-                            : 'Import';
+                            ? t('Update')
+                            : t('Import');
 
                         const detailParts: string[] = [];
                         if (row.errors.length > 0) {
@@ -631,9 +663,12 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                         }
                         if (row.potentialSlotConflicts.length > 0) {
                           detailParts.push(
-                            `${row.potentialSlotConflicts.length} slot conflict(s) (${
-                              allowSlotOverwrite ? 'will overwrite' : 'preserved'
-                            })`
+                            t('{count} slot conflict(s) ({state})', {
+                              count: row.potentialSlotConflicts.length,
+                              state: allowSlotOverwrite
+                                ? t('will overwrite')
+                                : t('preserved'),
+                            })
                           );
                         }
                         if (row.warnings.length > 0) {
@@ -644,10 +679,10 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                           row.isDuplicateInGame &&
                           conflictPolicy === 'skip'
                         ) {
-                          detailParts.push('Existing account skipped safely');
+                          detailParts.push(t('Existing account skipped safely'));
                         }
                         if (detailParts.length === 0) {
-                          detailParts.push('Ready');
+                          detailParts.push(t('Ready'));
                         }
 
                         return (
@@ -658,13 +693,13 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                             <td className="px-3.5 py-2.5 font-mono text-slate-200 whitespace-nowrap">
                               {row.email || '—'}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-slate-300">
+                            <td className="px-3.5 py-2.5 text-end font-mono tabular-nums text-slate-300">
                               {row.occupiedSlotsCount}/6
                             </td>
                             <td className="max-w-[260px] truncate px-3.5 py-2.5 text-slate-300">
                               {row.customerNames.length > 0
                                 ? row.customerNames.join(', ')
-                                : 'No slots'}
+                                : t('No slots')}
                             </td>
                             <td
                               className={`px-3.5 py-2.5 font-medium whitespace-nowrap ${statusColor}`}
@@ -697,8 +732,14 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
             <div className="space-y-2 rounded-xl border border-[#222834] bg-[#0B0E13] p-4">
               <div className="flex items-center justify-between text-xs text-slate-300">
                 <span>
-                  Encrypting credentials & importing {detectedGameName} batch{' '}
-                  {progress.batchIndex} of {progress.totalBatches}...
+                  {t(
+                    'Encrypting credentials & importing {gameName} batch {batch} of {totalBatches}...',
+                    {
+                      gameName: detectedGameName,
+                      batch: progress.batchIndex,
+                      totalBatches: progress.totalBatches,
+                    }
+                  )}
                 </span>
                 <span className="font-mono tabular-nums">
                   {progress.processed} / {progress.total} ({progressPct}%)
@@ -723,13 +764,15 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                   </div>
                   <div>
                     <h3 className="font-display text-base font-semibold text-slate-100">
-                      CSV Import Summary — {importSummary.game.name}
+                      {t('CSV Import Summary — {gameName}', {
+                        gameName: importSummary.game.name,
+                      })}
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-400">
                       {importSummary.gameCreated
-                        ? 'New game created automatically in Supabase. '
-                        : 'Imported into existing game in Supabase. '}
-                      Temporary CSV credentials cleared from browser memory; audit trail updated.
+                        ? t('New game created automatically in Supabase.')
+                        : t('Imported into existing game in Supabase.')}{' '}
+                      {t('Temporary CSV credentials cleared from browser memory; audit trail updated.')}
                     </p>
                   </div>
                 </div>
@@ -746,50 +789,50 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1E2430] whitespace-nowrap"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Download Error Report</span>
+                    <span>{t('Download Error Report')}</span>
                   </button>
                 ) : null}
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Imported Accounts</p>
+                  <p className="text-[11px] text-slate-400">{t('Imported Accounts')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-emerald-400">
                     {importSummary.importedCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Updated Accounts</p>
+                  <p className="text-[11px] text-slate-400">{t('Updated Accounts')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-sky-400">
                     {importSummary.updatedCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Created Customers</p>
+                  <p className="text-[11px] text-slate-400">{t('Created Customers')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-emerald-300">
                     {importSummary.createdCustomersCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Created Assignments</p>
+                  <p className="text-[11px] text-slate-400">{t('Created Assignments')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-emerald-300">
                     {importSummary.assignmentsCreatedCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Skipped Accounts</p>
+                  <p className="text-[11px] text-slate-400">{t('Skipped Accounts')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-300">
                     {importSummary.skippedCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Rejected Rows</p>
+                  <p className="text-[11px] text-slate-400">{t('Rejected Rows')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-amber-400">
                     {importSummary.rejectedCount}
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#222834] bg-[#11141A] p-3">
-                  <p className="text-[11px] text-slate-400">Failed Rows</p>
+                  <p className="text-[11px] text-slate-400">{t('Failed Rows')}</p>
                   <p className="mt-1 font-mono text-base font-semibold tabular-nums text-red-400">
                     {importSummary.failedCount}
                   </p>
@@ -799,7 +842,9 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
               {errorAndRejectedRows.length > 0 ? (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3.5 text-xs">
                   <p className="font-medium text-red-300">
-                    Rejected & Failed Rows ({errorAndRejectedRows.length})
+                    {t('Rejected & Failed Rows ({count})', {
+                      count: errorAndRejectedRows.length,
+                    })}
                   </p>
                   <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto">
                     {errorAndRejectedRows.map((row) => (
@@ -808,10 +853,13 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                         className="flex flex-wrap items-center justify-between gap-2 text-slate-300"
                       >
                         <span className="font-mono">
-                          Row {row.rowNumber} · {row.email || '(missing email)'}
+                          {t('Row {row} · {email}', {
+                            row: row.rowNumber,
+                            email: row.email || t('(missing email)'),
+                          })}
                         </span>
                         <span className="text-red-300">
-                          {row.reason || 'Row validation or transaction failed'}
+                          {row.reason || t('Row validation or transaction failed')}
                         </span>
                       </div>
                     ))}
@@ -822,7 +870,9 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
               {importSummary.slotConflicts.length > 0 ? (
                 <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-xs">
                   <p className="font-medium text-amber-300">
-                    Preserved Slot Conflicts ({importSummary.slotConflicts.length})
+                    {t('Preserved Slot Conflicts ({count})', {
+                      count: importSummary.slotConflicts.length,
+                    })}
                   </p>
                   <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto">
                     {importSummary.slotConflicts.map((c, idx) => (
@@ -831,14 +881,19 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                         className="flex flex-wrap items-center justify-between gap-2 text-slate-300"
                       >
                         <span className="font-mono">
-                          Row {c.rowNumber} · {c.email} ({c.platform} {c.accountType})
+                          {t('Row {row} · {email} ({platform} {accountType})', {
+                            row: c.rowNumber,
+                            email: c.email,
+                            platform: c.platform,
+                            accountType: t(c.accountType),
+                          })}
                         </span>
                         <span>
-                          Kept{' '}
+                          {t('Kept')}{' '}
                           <strong className="text-slate-100">
                             {c.existingCustomer}
                           </strong>{' '}
-                          (skipped {c.incomingCustomer})
+                          {t('(skipped {name})', { name: c.incomingCustomer })}
                         </span>
                       </div>
                     ))}
@@ -854,7 +909,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Lock className="h-3.5 w-3.5 text-emerald-400" />
             <span>
-              Credentials are sent directly to Supabase; never logged or saved in browser storage.
+              {t('Credentials are sent directly to Supabase; never logged or saved in browser storage.')}
             </span>
           </div>
 
@@ -865,7 +920,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
               disabled={isImporting}
               className="rounded-lg border border-[#262D3A] px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-[#1A202B] disabled:opacity-40 whitespace-nowrap"
             >
-              {importSummary ? 'Done' : 'Cancel'}
+              {importSummary ? t('Done') : t('Cancel')}
             </button>
 
             {!importSummary ? (
@@ -887,8 +942,16 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
               >
                 {isImporting
-                  ? 'Importing...'
-                  : `Confirm & Import to ${detectedGameName || 'Game'} (${actionableCount} Row${actionableCount === 1 ? '' : 's'})`}
+                  ? t('Importing...')
+                  : actionableCount === 1
+                  ? t('Confirm & Import to {gameName} ({count} Row)', {
+                      gameName: detectedGameName || t('Game'),
+                      count: actionableCount,
+                    })
+                  : t('Confirm & Import to {gameName} ({count} Rows)', {
+                      gameName: detectedGameName || t('Game'),
+                      count: actionableCount,
+                    })}
               </button>
             ) : null}
           </div>

@@ -11,6 +11,7 @@ import { Pagination } from '../components/common/Pagination';
 import { StatCard } from '../components/common/StatCard';
 import { GameSelector } from '../components/games/GameSelector';
 import { useAccountsContext } from '../context/AccountsContext';
+import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
 import { useAccountsQuery } from '../hooks/useAccountsQuery';
 import { useAccountStats } from '../hooks/useAccountStats';
@@ -32,6 +33,7 @@ const AVAILABILITY_FILTERS: Array<{
 ];
 
 export function DashboardPage() {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const {
@@ -109,8 +111,8 @@ export function DashboardPage() {
     const created = await createAccount(input);
     showToast({
       variant: 'success',
-      title: 'Account created',
-      description: `${created.email} saved to inventory.`,
+      title: t('Account created'),
+      description: t('{email} saved to inventory.', { email: created.email }),
     });
   }
 
@@ -121,8 +123,8 @@ export function DashboardPage() {
     await updateAccount(accountId, input);
     showToast({
       variant: 'success',
-      title: 'Account updated',
-      description: `${input.email} credentials updated.`,
+      title: t('Account updated'),
+      description: t('{email} credentials updated.', { email: input.email }),
     });
   }
 
@@ -130,13 +132,16 @@ export function DashboardPage() {
     const res = await deleteAccount(accountId, forceUnassign);
     if (res.status === 'ACTIVE_ASSIGNMENTS_EXIST') {
       throw new Error(
-        `This account still has ${res.activeCount} active assignments. Confirm clearing active slots first.`
+        t(
+          'This account still has {count} active assignments. Confirm clearing active slots first.',
+          { count: res.activeCount }
+        )
       );
     }
     showToast({
       variant: 'success',
-      title: 'Account deleted',
-      description: 'Account removed while preserving audit history.',
+      title: t('Account deleted'),
+      description: t('Account removed while preserving audit history.'),
     });
   }
 
@@ -147,30 +152,31 @@ export function DashboardPage() {
           <div className="flex items-center gap-3 text-red-200">
             <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
             <span>
-              Supabase connection is not configured. Set{' '}
-              <span className="font-mono">VITE_SUPABASE_URL</span> and{' '}
-              <span className="font-mono">VITE_SUPABASE_ANON_KEY</span> to load live data.
+              {t('Supabase connection is not configured. Set')}{' '}
+              <span className="font-mono" dir="ltr">VITE_SUPABASE_URL</span> {t('and')}{' '}
+              <span className="font-mono" dir="ltr">VITE_SUPABASE_ANON_KEY</span>{' '}
+              {t('to load live data.')}
             </span>
           </div>
           <Link
             to="/settings"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-red-200 hover:text-white whitespace-nowrap"
           >
-            <span>View connection setup</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <span>{t('View connection setup')}</span>
+            <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
           </Link>
         </div>
       ) : null}
 
       {/* Mobile Search Input */}
       <div className="relative md:hidden">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+        <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
         <input
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search email or customer..."
-          className="w-full rounded-lg border border-[#222834] bg-[#11141A] py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+          placeholder={t('Search email or customer...')}
+          className="w-full rounded-lg border border-[#222834] bg-[#11141A] py-2 ps-9 pe-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
         />
       </div>
 
@@ -184,32 +190,32 @@ export function DashboardPage() {
       />
 
       {/* 6 KPI Statistics Cards */}
-      <section aria-label="Game inventory statistics">
+      <section aria-label={t('Game inventory statistics')}>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-          <StatCard label="Total Accounts" value={stats.totalAccounts} />
+          <StatCard label={t('Total Accounts')} value={stats.totalAccounts} />
           <StatCard
-            label="Available Accounts"
+            label={t('Available Accounts')}
             value={stats.availableAccounts}
-            sublabel="0/6 used"
+            sublabel={t('0/6 used')}
             tone="emerald"
           />
           <StatCard
-            label="Partially Assigned"
+            label={t('Partially Assigned')}
             value={stats.partialAccounts}
-            sublabel="1-5/6 used"
+            sublabel={t('1-5/6 used')}
             tone="sky"
           />
           <StatCard
-            label="Fully Assigned"
+            label={t('Fully Assigned')}
             value={stats.fullAccounts}
-            sublabel="6/6 used"
+            sublabel={t('6/6 used')}
             tone="amber"
           />
           <StatCard
-            label="Total Assigned Slots"
+            label={t('Total Assigned Slots')}
             value={`${stats.totalAssignedSlots}/${stats.totalCapacitySlots}`}
           />
-          <StatCard label="Total Customers" value={stats.totalCustomers} />
+          <StatCard label={t('Total Customers')} value={stats.totalCustomers} />
         </div>
       </section>
 
@@ -224,10 +230,15 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2530] px-5 py-4">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              {activeGame ? `${activeGame.name} Accounts` : 'Account Inventory'}
+              {activeGame
+                ? t('{game} Accounts', { game: activeGame.name })
+                : t('Account Inventory')}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Showing {filteredTotal} of {accounts.length} accounts · Credentials auto-hide after 15 seconds
+              {t(
+                'Showing {filtered} of {total} accounts · Credentials auto-hide after 15 seconds',
+                { filtered: filteredTotal, total: accounts.length }
+              )}
             </p>
           </div>
 
@@ -246,7 +257,7 @@ export function DashboardPage() {
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {opt.label}
+                    {t(opt.label)}
                   </button>
                 );
               })}
@@ -259,7 +270,7 @@ export function DashboardPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1C222D] disabled:opacity-40 whitespace-nowrap"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Import CSV</span>
+              <span>{t('Import CSV')}</span>
             </button>
 
             <button
@@ -269,7 +280,7 @@ export function DashboardPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#262D3A] bg-[#161A22] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1C222D] disabled:opacity-40 whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add Account</span>
+              <span>{t('Add Account')}</span>
             </button>
           </div>
         </div>
@@ -284,17 +295,21 @@ export function DashboardPage() {
           <div className="p-6">
             <EmptyState
               icon={AlertCircle}
-              title="Supabase connection required"
-              description="Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect PlayVault Admin to your database."
+              title={t('Supabase connection required')}
+              description={t(
+                'Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect PlayVault Admin to your database.'
+              )}
             />
           </div>
         ) : games.length === 0 ? (
           <div className="p-6">
             <EmptyState
               icon={Database}
-              title="No games in Supabase yet"
-              description="Upload a game CSV file (e.g. FC27.csv) to create its game sheet and import accounts automatically."
-              actionLabel="Import Game CSV"
+              title={t('No games in Supabase yet')}
+              description={t(
+                'Upload a game CSV file (e.g. FC27.csv) to create its game sheet and import accounts automatically.'
+              )}
+              actionLabel={t('Import Game CSV')}
               onAction={() => setIsCsvImportOpen(true)}
             />
           </div>
@@ -304,18 +319,22 @@ export function DashboardPage() {
               icon={Database}
               title={
                 searchQuery || availabilityFilter !== 'all'
-                  ? 'No matching accounts'
-                  : 'No accounts in this game sheet'
+                  ? t('No matching accounts')
+                  : t('No accounts in this game sheet')
               }
               description={
                 searchQuery || availabilityFilter !== 'all'
-                  ? `No accounts matched your current search or filter in ${activeGame?.name ?? 'this game'}.`
-                  : `Import a CSV or add your first PlayStation account for ${activeGame?.name ?? 'this game'}.`
+                  ? t('No accounts matched your current search or filter in {game}.', {
+                      game: activeGame?.name ?? t('this game'),
+                    })
+                  : t('Import a CSV or add your first PlayStation account for {game}.', {
+                      game: activeGame?.name ?? t('this game'),
+                    })
               }
               actionLabel={
                 searchQuery || availabilityFilter !== 'all'
-                  ? 'Reset Filters'
-                  : 'Add Account'
+                  ? t('Reset Filters')
+                  : t('Add Account')
               }
               onAction={
                 searchQuery || availabilityFilter !== 'all'
