@@ -37,11 +37,11 @@ function mockAdapter(dbRows) {
       calls.push(['update_gaming_account', accountId, fields]);
       Object.assign(byId().get(accountId), fields);
     },
-    async assign(accountId, slot, customerName, customerPhone, confirmPhoneUpdate) {
-      calls.push(['assign_account_slot', accountId, slot.key, customerName, customerPhone, confirmPhoneUpdate]);
+    async assign(accountId, slot, customerName, customerPhone, confirmPhoneUpdate, confirmOverwrite = false) {
+      calls.push(['assign_account_slot', accountId, slot.key, customerName, customerPhone, confirmPhoneUpdate, confirmOverwrite]);
       const row = byId().get(accountId);
       const occupant = row[`${slot.key}_customer`];
-      if (occupant && occupant !== customerName) {
+      if (occupant && occupant !== customerName && !confirmOverwrite) {
         return { status: 'CONFLICT', reason: `occupied by ${occupant}` };
       }
       row[`${slot.key}_customer`] = customerName;
@@ -115,12 +115,12 @@ test('manual CSV reservation becomes assign RPC with phone exactly as entered', 
   const { adapter, result, outputRows } = await runCycle({ base, dbRows, csvRows });
   assert.equal(result.failures.length, 0);
   assert.deepEqual(adapter.calls, [
-    ['assign_account_slot', 'acc-1', 'ps4_secondary', 'منى', ' 0100-123 ', false],
+    ['assign_account_slot', 'acc-1', 'ps4_secondary', 'منى', ' 0100-123 ', false, false],
   ]);
   assert.equal(outputRows[0].ps4_secondary_customer, 'منى');
 });
 
-test('clearing a slot in CSV unassigns; replacing occupant stops for review', async () => {
+test('clearing a slot in CSV unassigns; replacing occupant is direct', async () => {
   const occupied = account({ ps5_primary_customer: 'قديم', ps5_primary_phone: '0100' });
   const base = baseOf([occupied]);
 
@@ -134,10 +134,12 @@ test('clearing a slot in CSV unassigns; replacing occupant stops for review', as
     dbRows: [structuredClone(occupied)],
     csvRows: [account({ ps5_primary_customer: 'جديد', ps5_primary_phone: '0122' })],
   });
-  assert.equal(replaced.adapter.calls.length, 0);
-  assert.equal(replaced.plan.conflicts.length, 1);
-  // User's sheet row is preserved verbatim, DB occupant untouched.
+  assert.equal(replaced.plan.conflicts.length, 0);
+  assert.deepEqual(replaced.adapter.calls, [
+    ['assign_account_slot', 'acc-1', 'ps5_primary', 'جديد', '0122', false, true],
+  ]);
   assert.equal(replaced.outputRows[0].ps5_primary_customer, 'جديد');
+  assert.equal(replaced.outputRows[0].ps5_primary_phone, '0122');
 });
 
 test('both-sides edit of the same slot is a conflict, never newest-wins', async () => {
@@ -200,7 +202,7 @@ test('phone-only edit for same customer confirms phone update explicitly', async
     csvRows: [account({ ps5_primary_customer: 'أحمد', ps5_primary_phone: '0122' })],
   });
   assert.deepEqual(adapter.calls, [
-    ['assign_account_slot', 'acc-1', 'ps5_primary', 'أحمد', '0122', true],
+    ['assign_account_slot', 'acc-1', 'ps5_primary', 'أحمد', '0122', true, false],
   ]);
 });
 

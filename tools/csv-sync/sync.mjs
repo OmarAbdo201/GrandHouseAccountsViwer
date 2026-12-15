@@ -38,7 +38,7 @@ const once = args.has('--once');
 const initFromDb = args.has('--init-from-db');
 
 function log(msg) {
-  console.log(`[${new Date().toLocaleTimeString('ar-EG')}] ${msg}`);
+  console.log(`[${new Date().toLocaleTimeString('en-GB')}] ${msg}`);
 }
 
 async function loadConfig() {
@@ -58,14 +58,14 @@ async function loadConfig() {
     .filter((k) => !config[k]);
   if (missing.length > 0) {
     console.error(
-      `إعدادات ناقصة: ${missing.join(', ')}\n` +
-      `انسخ tools/csv-sync/sync.config.example.json إلى tools/csv-sync/sync.config.json ` +
-      `واملأ القيم محليًا (الملف مستبعد من git).`,
+      `Missing settings: ${missing.join(', ')}\n` +
+      `Copy tools/csv-sync/sync.config.example.json to tools/csv-sync/sync.config.json ` +
+      `and fill in the values locally (the file is excluded from git).`,
     );
     process.exit(1);
   }
   if (/service_role/i.test(config.supabaseAnonKey)) {
-    console.error('ممنوع استخدام service_role key هنا. استخدم الـ publishable/anon key بس.');
+    console.error('Do not use the service_role key here. Use only the publishable/anon key.');
     process.exit(1);
   }
   config.csvAbsolutePath = path.isAbsolute(config.csvPath)
@@ -79,7 +79,7 @@ async function createSupabase(config) {
   try {
     ({ createClient } = await import('@supabase/supabase-js'));
   } catch {
-    console.error('مش لاقي @supabase/supabase-js. شغّل `npm install` في جذر المشروع الأول.');
+    console.error('Cannot find @supabase/supabase-js. Run `npm install` in the project root first.');
     process.exit(1);
   }
   const supabase = createClient(config.supabaseUrl, config.supabaseAnonKey, {
@@ -90,7 +90,7 @@ async function createSupabase(config) {
     password: config.adminPassword,
   });
   if (error) {
-    console.error(`تسجيل الدخول فشل: ${error.message}`);
+    console.error(`Login failed: ${error.message}`);
     process.exit(1);
   }
   return supabase;
@@ -105,7 +105,7 @@ async function fetchAll(supabase, table, select, orderBy) {
       .select(select)
       .order(orderBy, { ascending: true })
       .range(from, from + pageSize - 1);
-    if (error) throw new Error(`قراءة ${table} فشلت: ${error.message}`);
+    if (error) throw new Error(`Reading ${table} failed: ${error.message}`);
     rows.push(...(data ?? []));
     if (!data || data.length < pageSize) break;
   }
@@ -158,21 +158,21 @@ function makeAdapter(supabase) {
         p_backup_codes: fields.backup_codes ?? null,
       });
     },
-    async assign(accountId, slot, customerName, customerPhone, confirmPhoneUpdate) {
+    async assign(accountId, slot, customerName, customerPhone, confirmPhoneUpdate, confirmOverwrite = false) {
       const res = await rpc('assign_account_slot', {
         p_account_id: accountId,
         p_customer_name: customerName,
         p_platform: slot.platform,
         p_account_type: slot.accountType,
-        p_confirm_overwrite: false,
+        p_confirm_overwrite: confirmOverwrite,
         p_customer_phone: customerPhone,
         p_confirm_phone_update: confirmPhoneUpdate,
       });
       if (res?.status === 'OCCUPIED_CONFIRM_REQUIRED') {
-        return { status: 'CONFLICT', reason: `خانة ${slot.key} محجوزة لـ "${res.previous_customer_name}" في الداتابيز — ما اتكتبش فوقها` };
+        return { status: 'CONFLICT', reason: `Slot ${slot.key} is reserved for "${res.previous_customer_name}" in the database - it was not overwritten` };
       }
       if (res?.status === 'PHONE_UPDATE_CONFIRM_REQUIRED') {
-        return { status: 'CONFLICT', reason: `العميل "${res.customer_name}" له رقم محفوظ مختلف عن اللي في الشيت — عدّل الرقم في صفّه الحالي لو قصدك تحدثه، أو صحح الشيت` };
+        return { status: 'CONFLICT', reason: `Customer "${res.customer_name}" has a saved number different from the sheet - edit the number in their current row if you meant to update it, or fix the sheet` };
       }
       return { status: res?.status ?? 'SUCCESS' };
     },
@@ -219,7 +219,7 @@ async function writeFileAtomic(targetPath, content) {
     }
   }
   await unlink(tmpPath).catch(() => {});
-  log(`⚠️ ملف CSV مقفول (غالبًا مفتوح في Excel) — التحديث معلّق وهيتعاد تلقائيًا: ${lastError.code}`);
+  log(`WARNING: CSV file is locked (probably open in Excel) - update is pending and will retry automatically: ${lastError.code}`);
   return false;
 }
 
@@ -229,7 +229,7 @@ async function loadState() {
     const parsed = JSON.parse(await readFile(statePath, 'utf8'));
     return { base: parsed.base ?? {}, lastCsvHash: parsed.lastCsvHash ?? '' };
   } catch {
-    log('⚠️ ملف حالة المزامنة تالف — هيتعامل كأول تشغيل (أي اختلاف هيطلع تعارض للمراجعة)');
+    log('WARNING: Sync state file is corrupted - treating this as a first run (any difference will be flagged as a conflict for review)');
     return { base: {}, lastCsvHash: '' };
   }
 }
@@ -242,7 +242,7 @@ async function reportIssues(conflicts, failures, warnings) {
   for (const w of warnings) log(`ℹ️ ${w}`);
   const issues = [...conflicts, ...failures];
   for (const issue of issues) {
-    log(`⛔ تعارض/فشل ${issue.email || issue.accountId}: ${issue.reason}`);
+    log(`CONFLICT/FAILED ${issue.email || issue.accountId}: ${issue.reason}`);
   }
   if (issues.length > 0) {
     const lines = issues.map(
@@ -269,7 +269,7 @@ async function syncCycle(supabase, config, state) {
       state.base = nextBase({ previousBase: {}, outputRows: rows, preserveIds: new Set() });
       state.lastCsvHash = hashValue(content);
       await saveState(state);
-      log(`✅ اتكتب ملف CSV من الداتابيز (${rows.length} حساب): ${config.csvAbsolutePath}`);
+      log(`OK: CSV file written from the database (${rows.length} accounts): ${config.csvAbsolutePath}`);
     }
     return;
   }
@@ -280,7 +280,7 @@ async function syncCycle(supabase, config, state) {
     csvRows = parsed.rows;
     for (const w of parsed.warnings) log(`⚠️ ${w}`);
   } catch (err) {
-    log(`⚠️ ${err.message} — هنتخطى الدورة دي ونحاول تاني`);
+    log(`WARNING: ${err.message} - skipping this cycle and retrying`);
     return;
   }
 
@@ -301,7 +301,7 @@ async function syncCycle(supabase, config, state) {
     state.base = nextBase({ previousBase: state.base, outputRows, preserveIds });
     state.lastCsvHash = hashValue(content);
     await saveState(state);
-    if (applied.length === 0) log('✅ تحديثات الداتابيز انعكست في ملف CSV');
+    if (applied.length === 0) log('OK: Database updates reflected in the CSV file');
   }
   // If the write is pending (Excel lock), base is intentionally not advanced:
   // the next cycle recomputes and retries, and RPCs are idempotent here.
@@ -311,7 +311,7 @@ async function main() {
   const config = await loadConfig();
   const supabase = await createSupabase(config);
   const state = await loadState();
-  log(`مزامنة PlayVault شغالة — الملف: ${config.csvAbsolutePath} — فحص كل ${config.pollSeconds} ثانية. للإيقاف: Ctrl+C`);
+  log(`PlayVault sync is running - File: ${config.csvAbsolutePath} - Checking every ${config.pollSeconds} seconds. To stop: Ctrl+C`);
 
   await syncCycle(supabase, config, state).catch((err) => log(`❌ ${err.message}`));
   if (once || initFromDb) return;

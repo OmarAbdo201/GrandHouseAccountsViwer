@@ -156,7 +156,7 @@ export function parseCsv(text) {
   const header = nonEmpty[0].map((h) => h.trim());
   const warnings = [];
   for (const col of ['account_id', 'game', 'email']) {
-    if (!header.includes(col)) warnings.push(`عمود ${col} مش موجود في ملف CSV — اتأكد إنك ما غيّرتش أسماء الأعمدة`);
+    if (!header.includes(col)) warnings.push(`Column ${col} is missing from the CSV file - make sure you did not rename any columns`);
   }
 
   const rows = nonEmpty.slice(1).map((cells) => {
@@ -205,7 +205,7 @@ export function planSync({ base, dbRows, csvRows }) {
     if (!row.account_id) {
       newCsvRows.push(row);
     } else if (csvById.has(row.account_id)) {
-      conflicts.push({ accountId: row.account_id, email: row.email, reason: 'account_id مكرر في ملف CSV — سيب صف واحد بس لكل حساب' });
+      conflicts.push({ accountId: row.account_id, email: row.email, reason: 'Duplicate account_id in the CSV file - keep only one row per account' });
       preserveCsvIds.add(row.account_id);
     } else {
       csvById.set(row.account_id, row);
@@ -240,7 +240,7 @@ export function planSync({ base, dbRows, csvRows }) {
         // Deleted from the sheet: never delete from the database. The row is
         // written back and the user is told.
         deletedFromCsv.push(id);
-        warnings.push(`صف ${dbRow.email} (${dbRow.game}) اتحذف من الشيت — الحذف من الشيت ما بيحذفش من الداتابيز، فالصف رجع. احذف الحساب من التطبيق لو ده قصدك.`);
+        warnings.push(`Row ${dbRow.email} (${dbRow.game}) was deleted from the sheet - deleting from the sheet does not delete from the database, so the row was restored. Delete the account from the app if that is what you meant.`);
       }
       continue; // new in DB (or restored): written to CSV from DB snapshot
     }
@@ -254,14 +254,14 @@ export function planSync({ base, dbRows, csvRows }) {
       const differ = (csvRow[field] ?? '') !== (dbRow[field] ?? '');
       if (!differ) continue;
       if (csvChanged === null) {
-        rowConflicts.push(`أول مزامنة وفيه اختلاف في ${field} ومش معروف أنهي الأحدث`);
+        rowConflicts.push(`First sync and ${field} differs; cannot tell which side is newer`);
       } else if (csvChanged && dbChanged) {
-        rowConflicts.push(`${field} اتعدل في الشيت والتطبيق معًا بقيم مختلفة`);
+        rowConflicts.push(`${field} was edited in both the sheet and the app with different values`);
       } else if (csvChanged) {
         if (field === 'game') {
-          rowConflicts.push('تغيير لعبة حساب موجود مش مدعوم من الشيت — اعمله من التطبيق أو احذف وأعد الإنشاء');
+          rowConflicts.push('Changing the game of an existing account is not supported from the sheet - do it in the app, or delete and recreate');
         } else if ((csvRow[field] ?? '') === '') {
-          rowConflicts.push(`${field} اتفضّى في الشيت، ومسح القيمة دي مش مدعوم`);
+          rowConflicts.push(`${field} was cleared in the sheet; clearing this value is not supported`);
         } else {
           rowActions.push({ type: 'updateAccount', accountId: id, field, value: csvRow[field] });
         }
@@ -284,18 +284,18 @@ export function planSync({ base, dbRows, csvRows }) {
         changedVsBase(dbRow, baseHashes, nameField) || changedVsBase(dbRow, baseHashes, phoneField);
 
       if (csvChanged === null) {
-        rowConflicts.push(`أول مزامنة وفيه اختلاف في خانة ${slot.key} ومش معروف أنهي الأحدث`);
+        rowConflicts.push(`First sync and slot ${slot.key} differs; cannot tell which side is newer`);
         continue;
       }
       if (csvChanged && dbChanged) {
-        rowConflicts.push(`خانة ${slot.key} اتعدلت في الشيت والتطبيق معًا (الشيت: "${csvName || 'فاضية'}" / التطبيق: "${dbName || 'فاضية'}")`);
+        rowConflicts.push(`Slot ${slot.key} was edited in both the sheet and the app (sheet: "${csvName || 'empty'}" / app: "${dbName || 'empty'}")`);
         continue;
       }
       if (!csvChanged) continue; // DB wins into the sheet on rewrite
 
       // Sheet-side slot edit, database untouched since base.
       if (csvName !== '' && multiPhoneCustomers.has(normName(csvName))) {
-        rowConflicts.push(`العميل "${csvName}" مكتوب له أكتر من رقم تليفون مختلف في الشيت — وحّد الرقم الأول`);
+        rowConflicts.push(`Customer "${csvName}" has more than one different phone number in the sheet - unify the number first`);
         continue;
       }
       if (dbName === '' && csvName !== '') {
@@ -306,15 +306,21 @@ export function planSync({ base, dbRows, csvRows }) {
       } else if (dbName !== '' && csvName === '') {
         rowActions.push({ type: 'unassign', accountId: id, slot });
       } else if (dbName !== '' && csvName !== '' && normName(csvName) !== normName(dbName)) {
-        rowConflicts.push(
-          `خانة ${slot.key} محجوزة لـ "${dbName}" والشيت بيحاول يحط "${csvName}" مكانها — فضّي الخانة الأول وخلي المزامنة تلغي الحجز، وبعدين اكتب الاسم الجديد`,
-        );
+        // Direct replacement from the sheet (user decision 2026-12-15):
+        // writing a different customer over an occupied slot replaces the
+        // occupant in one step via the RPC's explicit confirm_overwrite.
+        // The both-sides-edit conflict above still stops for review.
+        rowActions.push({
+          type: 'assign', accountId: id, slot, customerName: csvName,
+          customerPhone: csvPhone === '' ? null : csvPhone,
+          confirmPhoneUpdate: false, confirmOverwrite: true, replacesName: dbName,
+        });
       } else if (normName(csvName) === normName(dbName) && csvName !== '') {
         // Same customer, phone edited in the sheet: explicit intent, so the
         // RPC may update customers.phone_number. Clearing a phone is not
         // supported by the RPC; warn and let the DB value flow back.
         if (csvPhone === '') {
-          warnings.push(`رقم تليفون "${dbName}" اتفضّى في الشيت — مسح الرقم مش مدعوم، فالرقم المحفوظ هيرجع في الشيت`);
+          warnings.push(`Phone number of "${dbName}" was cleared in the sheet - clearing the number is not supported, so the saved number will come back in the sheet`);
         } else {
           rowActions.push({
             type: 'assign', accountId: id, slot, customerName: dbName,
@@ -322,7 +328,7 @@ export function planSync({ base, dbRows, csvRows }) {
           });
         }
       } else if (csvName === '' && csvPhone !== '') {
-        warnings.push(`فيه رقم تليفون في خانة ${slot.key} من غير اسم عميل (${dbRow.email}) — اتجاهل، الرقم بيتحفظ مع العميل بس`);
+        warnings.push(`There is a phone number in slot ${slot.key} with no customer name (${dbRow.email}) - ignored; the number is only saved with a customer`);
       }
     }
 
@@ -338,9 +344,9 @@ export function planSync({ base, dbRows, csvRows }) {
   for (const [id, csvRow] of csvById) {
     if (dbById.has(id)) continue;
     if (base[id]) {
-      warnings.push(`حساب ${csvRow.email} (${csvRow.game}) اتحذف من الداتابيز، فصفّه هيتشال من الشيت`);
+      warnings.push(`Account ${csvRow.email} (${csvRow.game}) was deleted from the database, so its row will be removed from the sheet`);
     } else {
-      conflicts.push({ accountId: id, email: csvRow.email, reason: 'account_id مش موجود في الداتابيز — ما تعدّلش العمود ده يدويًا، ولو الحساب جديد سيبه فاضي' });
+      conflicts.push({ accountId: id, email: csvRow.email, reason: 'account_id does not exist in the database - do not edit this column manually; for a new account leave it empty' });
       preserveCsvIds.add(id);
     }
   }
@@ -351,12 +357,12 @@ export function planSync({ base, dbRows, csvRows }) {
     const key = `${normName(row.game)}|${String(row.email ?? '').trim().toLowerCase()}`;
     const missing = ['game', 'email', 'password', 'backup_codes'].filter((f) => (row[f] ?? '') === '');
     if (missing.length > 0) {
-      conflicts.push({ accountId: '', email: row.email, reason: `صف جديد ناقص: ${missing.join(', ')}` });
+      conflicts.push({ accountId: '', email: row.email, reason: `New row is missing: ${missing.join(', ')}` });
       preserveCsvIds.add(`new:${key}`);
       continue;
     }
     if (seenNewKeys.has(key)) {
-      conflicts.push({ accountId: '', email: row.email, reason: 'صف جديد مكرر لنفس اللعبة والإيميل' });
+      conflicts.push({ accountId: '', email: row.email, reason: 'Duplicate new row for the same game and email' });
       preserveCsvIds.add(`new:${key}`);
       continue;
     }
@@ -370,12 +376,12 @@ export function planSync({ base, dbRows, csvRows }) {
         && r.email.toLowerCase() === String(row.email).trim().toLowerCase(),
     );
     if (existing && !base[existing.account_id]) {
-      warnings.push(`الصف الجديد ${row.email} لقيناه موجود أصلًا في الداتابيز، فربطناه بـ account_id بتاعه بدل ما نعمل نسخة تانية`);
+      warnings.push(`New row ${row.email} already exists in the database, so it was linked to its account_id instead of creating a duplicate`);
       actions.push({ type: 'adoptAccount', accountId: existing.account_id, csvRow: row });
       continue;
     }
     if (existing) {
-      conflicts.push({ accountId: '', email: row.email, reason: 'فيه حساب بنفس الإيميل في اللعبة دي أصلًا — عدّل صفّه الموجود بدل صف جديد' });
+      conflicts.push({ accountId: '', email: row.email, reason: 'An account with this email already exists in this game - edit its existing row instead of adding a new row' });
       preserveCsvIds.add(`new:${key}`);
       continue;
     }
@@ -387,7 +393,7 @@ export function planSync({ base, dbRows, csvRows }) {
       const phone = row[`${slot.key}_phone`] ?? '';
       if (name === '') continue;
       if (multiPhoneCustomers.has(normName(name))) {
-        slotConflict = `العميل "${name}" مكتوب له أكتر من رقم تليفون مختلف في الشيت`;
+        slotConflict = `Customer "${name}" has more than one different phone number in the sheet`;
         break;
       }
       slotActions.push({ slot, customerName: name, customerPhone: phone === '' ? null : phone });
@@ -434,7 +440,7 @@ export async function executePlan(plan, adapter) {
   for (const [accountId, fields] of updatesByAccount) {
     try {
       await adapter.updateAccount(accountId, fields);
-      applied.push(`تحديث حساب ${accountId}: ${Object.keys(fields).join(', ')}`);
+      applied.push(`Updated account ${accountId}: ${Object.keys(fields).join(', ')}`);
     } catch (err) {
       failures.push({ accountId, email: '', reason: err.message });
       failedIds.add(accountId);
@@ -447,21 +453,24 @@ export async function executePlan(plan, adapter) {
         const res = await adapter.assign(
           action.accountId, action.slot, action.customerName,
           action.customerPhone, action.confirmPhoneUpdate,
+          action.confirmOverwrite ?? false,
         );
         if (res.status === 'CONFLICT') {
           failures.push({ accountId: action.accountId, email: '', reason: res.reason });
           failedIds.add(action.accountId);
         } else {
-          applied.push(`حجز ${action.slot.key} لـ "${action.customerName}"`);
+          applied.push(action.replacesName
+            ? `Replaced ${action.slot.key} occupant "${action.replacesName}" with "${action.customerName}"`
+            : `Reserved ${action.slot.key} for "${action.customerName}"`);
         }
       } else if (action.type === 'unassign') {
         await adapter.unassign(action.accountId, action.slot);
-        applied.push(`إلغاء حجز ${action.slot.key}`);
+        applied.push(`Cancelled reservation ${action.slot.key}`);
       } else if (action.type === 'createAccount') {
         const newId = await adapter.createAccount(action.csvRow, action.slotAssignments);
-        applied.push(`إنشاء حساب ${action.csvRow.email} (${newId})`);
+        applied.push(`Created account ${action.csvRow.email} (${newId})`);
       } else if (action.type === 'adoptAccount') {
-        applied.push(`ربط صف ${action.csvRow.email} بالحساب الموجود ${action.accountId}`);
+        applied.push(`Linked row ${action.csvRow.email} to existing account ${action.accountId}`);
       }
     } catch (err) {
       const key = action.accountId
