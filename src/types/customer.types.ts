@@ -20,6 +20,8 @@ export interface CustomerAssignmentDetail {
 
 export interface CustomerWithAssignments extends Customer {
   phoneNumber: string | null;
+  /** Earliest recorded slot assignment (history), falling back to customer creation. */
+  subscriptionStartedAt: string | null;
   activeAssignmentsCount: number;
   assignments: CustomerAssignmentDetail[];
 }

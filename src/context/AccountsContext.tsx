@@ -6,12 +6,14 @@ import React, {
   useState,
 } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { translateStored as tr } from '../i18n/language';
 import {
   AssignSlotResult,
   DeleteAccountResult,
   UpdateAccountInput,
   createAccountRecord,
   deleteAccountRecord,
+  deleteCustomersWithoutActiveSlots,
   executeSlotAssignment,
   fetchAssignmentHistory,
   fetchCustomersDirectory,
@@ -82,12 +84,15 @@ interface AccountsContextValue {
   }) => Promise<CsvImportSummary>;
   refreshActiveGameAccounts: () => Promise<void>;
   refreshCustomersAndHistory: (gamesOverride?: Game[]) => Promise<void>;
+  deleteInactiveCustomers: () => Promise<number>;
 }
 
 const AccountsContext = createContext<AccountsContextValue | undefined>(undefined);
 
-const SUPABASE_CONFIG_ERROR =
-  'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect to your database.';
+const supabaseConfigError = () =>
+  tr(
+    'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect to your database.'
+  );
 
 export function AccountsProvider({ children }: { children: React.ReactNode }) {
   const [games, setGames] = useState<Game[]>([]);
@@ -101,7 +106,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
   const [isLoadingCustomers, setIsLoadingCustomers] = useState<boolean>(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(
-    isSupabaseConfigured ? null : SUPABASE_CONFIG_ERROR
+    isSupabaseConfigured ? null : supabaseConfigError()
   );
 
   const refreshCustomersAndHistory = useCallback(
@@ -109,7 +114,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
       if (!isSupabaseConfigured) {
         setCustomers([]);
         setHistory([]);
-        setError(SUPABASE_CONFIG_ERROR);
+        setError(supabaseConfigError());
         return;
       }
 
@@ -127,7 +132,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         setError(
           err instanceof Error
             ? err.message
-            : 'Failed to load customers and audit history from Supabase.'
+            : tr('Failed to load customers and audit history from Supabase.')
         );
       } finally {
         setIsLoadingCustomers(false);
@@ -152,7 +157,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Failed to load accounts for selected game from Supabase.'
+          : tr('Failed to load accounts for selected game from Supabase.')
       );
       setAccounts([]);
     } finally {
@@ -170,7 +175,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         setCustomers([]);
         setHistory([]);
         setIsLoadingGames(false);
-        setError(SUPABASE_CONFIG_ERROR);
+        setError(supabaseConfigError());
         return;
       }
 
@@ -194,7 +199,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         setError(
           err instanceof Error
             ? err.message
-            : 'Failed to load games catalog from Supabase.'
+            : tr('Failed to load games catalog from Supabase.')
         );
       } finally {
         if (isMounted) setIsLoadingGames(false);
@@ -255,7 +260,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     async (accountId: string, input: UpdateAccountInput): Promise<void> => {
       const target = accounts.find((a) => a.id === accountId);
       if (!target) {
-        throw new Error('Account not found.');
+        throw new Error(tr('Account not found.'));
       }
 
       await updateAccountRecord(accountId, input, accounts);
@@ -370,7 +375,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
 
   const refreshActiveGameAccounts = useCallback(async () => {
     if (!isSupabaseConfigured) {
-      setError(SUPABASE_CONFIG_ERROR);
+      setError(supabaseConfigError());
       return;
     }
     const latestGames = await fetchGames();
@@ -380,6 +385,15 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     }
     await refreshCustomersAndHistory(latestGames);
   }, [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]);
+
+  const deleteInactiveCustomers = useCallback(async (): Promise<number> => {
+    const inactiveIds = customers
+      .filter((c) => c.activeAssignmentsCount === 0)
+      .map((c) => c.id);
+    const deleted = await deleteCustomersWithoutActiveSlots(inactiveIds);
+    await refreshCustomersAndHistory();
+    return deleted;
+  }, [customers, refreshCustomersAndHistory]);
 
   const activeGame = games.find((g) => g.id === activeGameId) ?? null;
 
@@ -411,6 +425,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         importCsvForGame,
         refreshActiveGameAccounts,
         refreshCustomersAndHistory,
+        deleteInactiveCustomers,
       }}
     >
       {children}
