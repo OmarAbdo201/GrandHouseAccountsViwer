@@ -13,7 +13,11 @@ import {
   GamingAccountWithMeta,
   PlayStationPlatform,
 } from '../types';
-import { cleanCustomerDisplayName, computeAccountMeta } from '../utils/slotMapper';
+import {
+  cleanCustomerDisplayName,
+  computeAccountMeta,
+  normalizeCustomerName,
+} from '../utils/slotMapper';
 import {
   validateAccountCreateInput,
   validateAccountUpdateInput,
@@ -332,6 +336,84 @@ export async function executeSlotAssignment(
     phoneUpdated: Boolean(res.phone_updated),
     assignedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Edit a customer's name and phone in place (same customers row, so the
+ * new name shows on every slot the customer holds; no new customer is
+ * created). Phone is saved exactly as entered, with no validation or
+ * normalization. Rejects a name already used by a different customer.
+ */
+export async function updateCustomerDetails(
+  customerId: string,
+  input: { name: string; phoneNumber: string }
+): Promise<{ name: string; phoneNumber: string | null }> {
+  const validationError = validateCustomerName(input.name);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const client = assertSupabaseReady();
+  const cleanName = cleanCustomerDisplayName(input.name);
+  const normalizedName = normalizeCustomerName(input.name);
+  const phoneToSave = input.phoneNumber.trim() ? input.phoneNumber : null;
+
+  const { data: clash, error: clashError } = await client
+    .from('customers')
+    .select('id')
+    .eq('normalized_name', normalizedName)
+    .neq('id', customerId)
+    .limit(1)
+    .returns<Array<{ id: string }>>();
+  if (clashError) {
+    throw new Error(clashError.message);
+  }
+  if (clash && clash.length > 0) {
+    throw new Error(
+      tr('Another customer already uses this name. Choose a different name.')
+    );
+  }
+
+  const { data, error } = await client
+    .from('customers')
+    .update({
+      name: cleanName,
+      normalized_name: normalizedName,
+      phone_number: phoneToSave,
+    })
+    .eq('id', customerId)
+    .select('name, phone_number')
+    .single()
+    .returns<{ name: string; phone_number: string | null }>();
+  if (error) {
+    throw new Error(error.message);
+  }
+  return { name: data.name, phoneNumber: data.phone_number };
+}
+
+/**
+ * Cancel the reservation of one slot only, via the existing
+ * unassign_account_slot RPC (records UNASSIGNED in assignment_history).
+ * The customer record and their other slots are untouched.
+ */
+export async function unassignAccountSlot(
+  accountId: string,
+  platform: PlayStationPlatform,
+  accountType: AccountSlotType
+): Promise<void> {
+  const client = assertSupabaseReady();
+  const { data, error } = await client.rpc('unassign_account_slot', {
+    p_account_id: accountId,
+    p_platform: platform,
+    p_account_type: accountType,
+  });
+  if (error) {
+    throw new Error(error.message);
+  }
+  const result = data as { status?: string } | null;
+  if (result?.status === 'NOT_FOUND') {
+    throw new Error(tr('This slot is already available.'));
+  }
 }
 
 export async function fetchCustomersDirectory(

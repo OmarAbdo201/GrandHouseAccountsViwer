@@ -18,7 +18,9 @@ import {
   fetchAssignmentHistory,
   fetchCustomersDirectory,
   findFirstAvailableAccountForSlot,
+  unassignAccountSlot,
   updateAccountRecord,
+  updateCustomerDetails,
 } from '../services/accountService';
 import { CsvImportProgress, runBulkCsvImportSupabase } from '../services/csvService';
 import {
@@ -85,6 +87,15 @@ interface AccountsContextValue {
   refreshActiveGameAccounts: () => Promise<void>;
   refreshCustomersAndHistory: (gamesOverride?: Game[]) => Promise<void>;
   deleteInactiveCustomers: () => Promise<number>;
+  updateCustomer: (
+    customerId: string,
+    input: { name: string; phoneNumber: string }
+  ) => Promise<void>;
+  cancelSlotReservation: (
+    accountId: string,
+    platform: PlayStationPlatform,
+    accountType: AccountSlotType
+  ) => Promise<void>;
 }
 
 const AccountsContext = createContext<AccountsContextValue | undefined>(undefined);
@@ -395,6 +406,35 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     return deleted;
   }, [customers, refreshCustomersAndHistory]);
 
+  const updateCustomer = useCallback(
+    async (
+      customerId: string,
+      input: { name: string; phoneNumber: string }
+    ): Promise<void> => {
+      await updateCustomerDetails(customerId, input);
+      if (activeGameId) {
+        await loadAccountsForGame(activeGameId);
+      }
+      await refreshCustomersAndHistory();
+    },
+    [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
+  );
+
+  const cancelSlotReservation = useCallback(
+    async (
+      accountId: string,
+      platform: PlayStationPlatform,
+      accountType: AccountSlotType
+    ): Promise<void> => {
+      await unassignAccountSlot(accountId, platform, accountType);
+      if (activeGameId) {
+        await loadAccountsForGame(activeGameId);
+      }
+      await refreshCustomersAndHistory();
+    },
+    [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
+  );
+
   const activeGame = games.find((g) => g.id === activeGameId) ?? null;
 
   return (
@@ -426,6 +466,8 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         refreshActiveGameAccounts,
         refreshCustomersAndHistory,
         deleteInactiveCustomers,
+        updateCustomer,
+        cancelSlotReservation,
       }}
     >
       {children}

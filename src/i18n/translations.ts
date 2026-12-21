@@ -443,5 +443,17 @@ export const AR_TRANSLATIONS: Record<string, string> = {
   "Delete {count} customers with no active slots": "حذف {count} عميل بدون خانات نشطة",
   "Delete customers with no active slots?": "حذف العملاء بدون خانات نشطة؟",
   "This permanently deletes {count} customer records that hold no active slot. Their assignment history rows are kept. This cannot be undone.": "سيتم حذف {count} سجل عميل نهائيًا ممن لا يملكون أي خانة نشطة. ستبقى صفوف سجل التعيينات الخاصة بهم محفوظة. لا يمكن التراجع عن هذا الإجراء.",
-  "Failed to delete inactive customers.": "فشل حذف العملاء غير النشطين."
+  "Failed to delete inactive customers.": "فشل حذف العملاء غير النشطين.",
+  "Edit customer": "تعديل العميل",
+  "Cancel reservation": "إلغاء الحجز",
+  "Phone Number": "رقم التليفون",
+  "Saving...": "جارٍ الحفظ...",
+  "Customer updated": "تم تحديث العميل",
+  "Reservation cancelled": "تم إلغاء الحجز",
+  "Could not save. Try again.": "تعذّر الحفظ. حاول مرة أخرى.",
+  "Cancel {name} reservation for this slot only? Their other slots stay as they are.": "إلغاء حجز {name} من الخانة دي بس؟ باقي خاناته هتفضل زي ما هي.",
+  "Yes, cancel reservation": "أيوه، إلغاء الحجز",
+  "Keep reservation": "الإبقاء على الحجز",
+  "Another customer already uses this name. Choose a different name.": "فيه عميل تاني بيستخدم الاسم ده. اختار اسم مختلف.",
+  "This slot is already available.": "الخانة دي متاحة أصلًا."
 };
