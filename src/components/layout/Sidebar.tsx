@@ -46,7 +46,7 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
             <Shield className="h-4 w-4" />
           </div>
           <span className="font-display text-base font-semibold tracking-tight text-slate-100">
-            PlayVault
+            Grand House
           </span>
         </NavLink>
 
@@ -125,7 +125,7 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
           {t('Logout')}
         </button>
         <p className="px-2.5 pt-1 text-xs text-slate-500">
-          {t('PlayStation Account Vault')}
+          {t('PlayStation Account Manager')}
         </p>
       </div>
     </div>

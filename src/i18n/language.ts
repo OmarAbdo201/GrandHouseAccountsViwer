@@ -3,12 +3,28 @@ import { AR_TRANSLATIONS } from './translations';
 export type Lang = 'ar' | 'en';
 export type Theme = 'dark' | 'light';
 
-export const LANG_STORAGE_KEY = 'playvault-lang';
-export const THEME_STORAGE_KEY = 'playvault-theme';
+export const LANG_STORAGE_KEY = 'grand-house-lang';
+export const THEME_STORAGE_KEY = 'grand-house-theme';
+
+// Pre-rename keys (Update 11: PlayVault -> Grand House). Read once as a
+// fallback and migrated to the new keys so saved preferences survive.
+const LEGACY_LANG_STORAGE_KEY = 'playvault-lang';
+const LEGACY_THEME_STORAGE_KEY = 'playvault-theme';
+
+function readStoredPreference(key: string, legacyKey: string): string | null {
+  const current = localStorage.getItem(key);
+  if (current !== null) return current;
+  const legacy = localStorage.getItem(legacyKey);
+  if (legacy !== null) {
+    localStorage.setItem(key, legacy);
+    localStorage.removeItem(legacyKey);
+  }
+  return legacy;
+}
 
 export function getStoredLang(): Lang {
   try {
-    return localStorage.getItem(LANG_STORAGE_KEY) === 'en' ? 'en' : 'ar';
+    return readStoredPreference(LANG_STORAGE_KEY, LEGACY_LANG_STORAGE_KEY) === 'en' ? 'en' : 'ar';
   } catch {
     return 'ar';
   }
@@ -16,7 +32,7 @@ export function getStoredLang(): Lang {
 
 export function getStoredTheme(): Theme {
   try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    return readStoredPreference(THEME_STORAGE_KEY, LEGACY_THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
   } catch {
     return 'dark';
   }

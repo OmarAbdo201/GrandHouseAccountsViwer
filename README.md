@@ -1,4 +1,4 @@
-# PlayVault Admin — Gaming Accounts Management Dashboard
+# Grand House Admin — Gaming Accounts Management Dashboard
 
 Centralized PlayStation gaming accounts inventory, six-slot customer assignment, and audit system built with **React**, **TypeScript**, **Vite**, **Tailwind CSS**, **React Router**, and **Supabase PostgreSQL**.
 

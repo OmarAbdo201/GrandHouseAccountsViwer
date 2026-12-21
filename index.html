@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PlayVault Admin — Gaming Accounts Management</title>
+    <title>Grand House Admin — Gaming Accounts Management</title>
     <meta
       name="description"
       content="Centralized PlayStation gaming accounts, six-slot customer assignment, and audit inventory dashboard powered by Supabase."
     />
-    <meta property="og:title" content="PlayVault Admin — Gaming Accounts Management" />
+    <meta property="og:title" content="Grand House Admin — Gaming Accounts Management" />
     <meta
       property="og:description"
       content="Centralized PlayStation gaming accounts, six-slot customer assignment, and audit inventory dashboard powered by Supabase."
@@ -25,8 +25,8 @@
       // Apply saved language/theme before first paint (defaults: Arabic, night).
       (function () {
         try {
-          var lang = localStorage.getItem('playvault-lang') === 'en' ? 'en' : 'ar';
-          var theme = localStorage.getItem('playvault-theme') === 'light' ? 'light' : 'dark';
+          var lang = (localStorage.getItem('grand-house-lang') || localStorage.getItem('playvault-lang')) === 'en' ? 'en' : 'ar';
+          var theme = (localStorage.getItem('grand-house-theme') || localStorage.getItem('playvault-theme')) === 'light' ? 'light' : 'dark';
           var root = document.documentElement;
           root.lang = lang;
           root.dir = lang === 'ar' ? 'rtl' : 'ltr';

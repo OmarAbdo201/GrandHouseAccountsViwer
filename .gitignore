@@ -7,9 +7,15 @@ coverage/
 .env*
 !.env.example
 
-# PlayVault local CSV sync (Update 07) — sensitive local files, never commit
+# Grand House local CSV sync (Update 07, renamed in Update 11) — sensitive
+# local files, never commit. Legacy playvault-* patterns stay so an existing
+# pre-rename sheet can never be committed by accident.
 tools/csv-sync/sync.config.json
 tools/csv-sync/.sync-state.json
 tools/csv-sync/sync-conflicts.log
+grand-house-accounts.csv
+grand-house-accounts.csv.tmp-*
 playvault-accounts.csv
 playvault-accounts.csv.tmp-*
+# Imported account sheets hold plaintext credentials — never commit them.
+sheets/*.csv

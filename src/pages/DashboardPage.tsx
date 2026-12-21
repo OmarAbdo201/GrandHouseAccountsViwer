@@ -297,7 +297,7 @@ export function DashboardPage() {
               icon={AlertCircle}
               title={t('Supabase connection required')}
               description={t(
-                'Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect PlayVault Admin to your database.'
+                'Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect Grand House Admin to your database.'
               )}
             />
           </div>

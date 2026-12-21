@@ -1,5 +1,5 @@
 -- ============================================================================
--- PlayVault Admin — Production Seed Template
+-- Grand House Admin — Production Seed Template
 -- All demo accounts, fake customers, and placeholder assignments have been removed.
 -- Populate production inventory via the UI or CSV Bulk Import.
 --

@@ -1,5 +1,5 @@
 -- ============================================================================
--- PlayVault Admin — Post-Deployment Verification (READ-ONLY)
+-- Grand House Admin — Post-Deployment Verification (READ-ONLY)
 -- Run in Supabase SQL Editor after applying migrations 001-007 (007 removes credential encryption).
 -- Every statement is a SELECT; nothing is modified.
 -- ============================================================================

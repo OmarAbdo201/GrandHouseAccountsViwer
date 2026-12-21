@@ -1,4 +1,4 @@
-// PlayVault Update 07 — local mock tests (fake data only, no Supabase).
+// Grand House Update 07 — local mock tests (fake data only, no Supabase).
 // Run from the project root:  node --test tools/csv-sync/sync.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -221,8 +221,8 @@ test('no sync loop: second cycle after write-back plans zero actions', async () 
 });
 
 test('atomic write pattern: temp file + rename keeps original on failure', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'playvault-sync-'));
-  const target = path.join(dir, 'playvault-accounts.csv');
+  const dir = await mkdtemp(path.join(tmpdir(), 'grand-house-sync-'));
+  const target = path.join(dir, 'grand-house-accounts.csv');
   await writeFile(target, 'original', 'utf8');
   const tmp = `${target}.tmp-test`;
   await writeFile(tmp, 'updated', 'utf8');

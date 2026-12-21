@@ -1,4 +1,4 @@
-// PlayVault Admin — Update 07: local CSV two-way sync (Windows runner).
+// Grand House Admin — Update 07: local CSV two-way sync (Windows runner).
 //
 // Watches one fixed CSV file on this machine and the Supabase database, and
 // keeps them in sync both ways:
@@ -47,11 +47,18 @@ async function loadConfig() {
     fileConfig = JSON.parse(await readFile(configPath, 'utf8'));
   }
   const config = {
-    supabaseUrl: process.env.PLAYVAULT_SUPABASE_URL || fileConfig.supabaseUrl || '',
-    supabaseAnonKey: process.env.PLAYVAULT_SUPABASE_ANON_KEY || fileConfig.supabaseAnonKey || '',
-    adminEmail: process.env.PLAYVAULT_ADMIN_EMAIL || fileConfig.adminEmail || '',
-    adminPassword: process.env.PLAYVAULT_ADMIN_PASSWORD || fileConfig.adminPassword || '',
-    csvPath: process.env.PLAYVAULT_CSV_PATH || fileConfig.csvPath || 'playvault-accounts.csv',
+    // GRAND_HOUSE_* is current (Update 11 rename); PLAYVAULT_* still works.
+    supabaseUrl: process.env.GRAND_HOUSE_SUPABASE_URL || process.env.PLAYVAULT_SUPABASE_URL || fileConfig.supabaseUrl || '',
+    supabaseAnonKey: process.env.GRAND_HOUSE_SUPABASE_ANON_KEY || process.env.PLAYVAULT_SUPABASE_ANON_KEY || fileConfig.supabaseAnonKey || '',
+    adminEmail: process.env.GRAND_HOUSE_ADMIN_EMAIL || process.env.PLAYVAULT_ADMIN_EMAIL || fileConfig.adminEmail || '',
+    adminPassword: process.env.GRAND_HOUSE_ADMIN_PASSWORD || process.env.PLAYVAULT_ADMIN_PASSWORD || fileConfig.adminPassword || '',
+    // Default sheet: keep using the existing pre-rename file when present so
+    // the rename never orphans it or creates a duplicate; new setups get
+    // grand-house-accounts.csv. An explicit csvPath/env always wins.
+    csvPath: process.env.GRAND_HOUSE_CSV_PATH || process.env.PLAYVAULT_CSV_PATH || fileConfig.csvPath
+      || (existsSync(path.resolve(projectRoot, 'playvault-accounts.csv'))
+        ? 'playvault-accounts.csv'
+        : 'grand-house-accounts.csv'),
     pollSeconds: Number(fileConfig.pollSeconds) > 0 ? Number(fileConfig.pollSeconds) : 15,
   };
   const missing = ['supabaseUrl', 'supabaseAnonKey', 'adminEmail', 'adminPassword']
@@ -311,7 +318,7 @@ async function main() {
   const config = await loadConfig();
   const supabase = await createSupabase(config);
   const state = await loadState();
-  log(`PlayVault sync is running - File: ${config.csvAbsolutePath} - Checking every ${config.pollSeconds} seconds. To stop: Ctrl+C`);
+  log(`Grand House sync is running - File: ${config.csvAbsolutePath} - Checking every ${config.pollSeconds} seconds. To stop: Ctrl+C`);
 
   await syncCycle(supabase, config, state).catch((err) => log(`❌ ${err.message}`));
   if (once || initFromDb) return;

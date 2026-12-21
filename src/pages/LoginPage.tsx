@@ -55,7 +55,7 @@ export function LoginPage() {
           <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
             <Shield className="h-5 w-5" />
           </div>
-          <h1 className="font-display mt-4 text-lg font-semibold">PlayVault</h1>
+          <h1 className="font-display mt-4 text-lg font-semibold">Grand House</h1>
           <p className="mt-1 text-xs text-slate-400">
             {t('Sign in with your admin account to continue.')}
           </p>

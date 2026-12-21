@@ -1,4 +1,4 @@
-// PlayVault Admin — Update 07: local CSV two-way sync (pure core, no I/O).
+// Grand House Admin — Update 07: local CSV two-way sync (pure core, no I/O).
 //
 // One fixed CSV file holds every game. Rows are keyed by the stable
 // `account_id`; edits update the row in place, never a new copy per save.

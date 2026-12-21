@@ -1,5 +1,6 @@
 {
-  "name": "react-example",
+  "name": "grand-house-admin",
+  "description": "Grand House Admin — Gaming Accounts Management Dashboard",
   "private": true,
   "version": "0.0.0",
   "type": "module",
