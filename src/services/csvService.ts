@@ -110,14 +110,30 @@ export async function runBulkCsvImportSupabase(params: {
     }
   }
 
-  // Resolve or auto-create the target game atomically only after explicit user confirmation
-  const resolved = existingGame
-    ? { game: existingGame, created: false }
-    : await resolveOrCreateGameInSupabase(gameName);
+  // Group rows by target game/package. Normal files have one group (the
+  // filename game); package files may have one group per games_name value,
+  // kept exactly as written. The RPC imports one game per call.
+  const rowsByGame = new Map<string, CsvRowPreview[]>();
+  for (const row of validRows) {
+    const target = row.gameName || gameName;
+    const key = target.toLowerCase();
+    const group = [...rowsByGame.entries()].find(([k]) => k.toLowerCase() === key);
+    if (group) group[1].push(row);
+    else rowsByGame.set(target, [row]);
+  }
+  if (rowsByGame.size === 0) rowsByGame.set(gameName, []);
 
   const total = rows.length;
-  const totalBatches = Math.max(1, Math.ceil(validRows.length / IMPORT_CHUNK_SIZE));
+  const totalBatches = Math.max(
+    1,
+    [...rowsByGame.values()].reduce(
+      (sum, group) => sum + Math.ceil(group.length / IMPORT_CHUNK_SIZE),
+      0
+    )
+  );
   let processed = preRejectedResults.length;
+  let batchCounter = 0;
+  const importedGames: CsvImportSummary['games'] = [];
 
   let importedCount = 0;
   let updatedCount = 0;
@@ -136,9 +152,23 @@ export async function runBulkCsvImportSupabase(params: {
     totalBatches,
   });
 
-  for (let b = 0; b < validRows.length; b += IMPORT_CHUNK_SIZE) {
-    const chunk = validRows.slice(b, b + IMPORT_CHUNK_SIZE);
-    const batchIndex = Math.floor(b / IMPORT_CHUNK_SIZE) + 1;
+  for (const [groupGameName, groupRows] of rowsByGame) {
+    // Resolve or auto-create this game/package only after explicit user confirmation
+    const resolved =
+      existingGame &&
+      existingGame.name.trim().toLowerCase() === groupGameName.trim().toLowerCase()
+        ? { game: existingGame, created: false }
+        : await resolveOrCreateGameInSupabase(groupGameName);
+    importedGames.push({
+      game: resolved.game,
+      gameCreated: resolved.created,
+      rowCount: groupRows.length,
+    });
+
+    for (let b = 0; b < groupRows.length; b += IMPORT_CHUNK_SIZE) {
+    const chunk = groupRows.slice(b, b + IMPORT_CHUNK_SIZE);
+    batchCounter += 1;
+    const batchIndex = batchCounter;
 
     const payloadRows = chunk.map((r) => ({
       row_number: r.rowNumber,
@@ -197,13 +227,15 @@ export async function runBulkCsvImportSupabase(params: {
       batchIndex,
       totalBatches,
     });
+    }
   }
 
   allResults.sort((a, b) => a.rowNumber - b.rowNumber);
 
   return {
-    game: resolved.game,
-    gameCreated: resolved.created,
+    game: importedGames[0].game,
+    gameCreated: importedGames[0].gameCreated,
+    games: importedGames,
     totalProcessed: rows.length,
     importedCount,
     updatedCount,

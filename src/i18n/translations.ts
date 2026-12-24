@@ -455,5 +455,12 @@ export const AR_TRANSLATIONS: Record<string, string> = {
   "Yes, cancel reservation": "أيوه، إلغاء الحجز",
   "Keep reservation": "الإبقاء على الحجز",
   "Another customer already uses this name. Choose a different name.": "فيه عميل تاني بيستخدم الاسم ده. اختار اسم مختلف.",
-  "This slot is already available.": "الخانة دي متاحة أصلًا."
+  "This slot is already available.": "الخانة دي متاحة أصلًا.",
+  "Game/package name (games_name) is required for this row": "اسم اللعبة/الباكدج (games_name) مطلوب في هذا الصف",
+  "Game name could not be detected from the filename": "تعذر اكتشاف اسم اللعبة من اسم الملف",
+  "Package file: the games_name column decides the game/package for each row, not the filename.": "ملف باكدج: عمود games_name هو اللي بيحدد اللعبة/الباكدج لكل صف، مش اسم الملف.",
+  "{count} accounts": "{count} حساب",
+  "Upload a 9-column UTF-8 CSV file named after its game, or a package file with a games_name column (for example:": "ارفع ملف CSV من 9 أعمدة باسم اللعبة، أو ملف باكدج فيه عمود games_name (مثال:",
+  "{fileName} · {count} data rows · games/packages from the games_name column": "{fileName} · {count} صف بيانات · الألعاب/الباكدجات من عمود games_name",
+  "Game / Package": "اللعبة / الباكدج",
 };

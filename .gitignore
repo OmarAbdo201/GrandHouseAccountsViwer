@@ -19,3 +19,4 @@ playvault-accounts.csv
 playvault-accounts.csv.tmp-*
 # Imported account sheets hold plaintext credentials — never commit them.
 sheets/*.csv
+sheets/**/*.csv

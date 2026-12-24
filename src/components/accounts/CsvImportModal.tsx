@@ -25,6 +25,7 @@ import {
   downloadCsvErrorReport,
   downloadCsvTemplate,
   extractGameNameFromFilename,
+  hasCsvGameColumn,
 } from '../../utils/csvParser';
 import { toGameSlug, validateGameName } from '../../utils/validators';
 import { Pagination } from '../common/Pagination';
@@ -72,7 +73,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
   const [fileName, setFileName] = useState('');
   const [detectedGameName, setDetectedGameName] = useState('');
   const [filenameError, setFilenameError] = useState<string | null>(null);
-  const [targetGameAccounts, setTargetGameAccounts] = useState<GamingAccountWithMeta[]>([]);
+  const [targetAccountsByGame, setTargetAccountsByGame] = useState<Map<string, GamingAccountWithMeta[]>>(new Map());
   const [isLoadingTarget, setIsLoadingTarget] = useState(false);
 
   const [rawCsvText, setRawCsvText] = useState('');
@@ -90,10 +91,23 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
   const [importSummary, setImportSummary] = useState<CsvImportSummary | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
+  const gameColumnPresent = useMemo(
+    () => Boolean(rawCsvText) && hasCsvGameColumn(rawCsvText),
+    [rawCsvText]
+  );
+
+  // First pass (no existing accounts) only to learn the target games/packages.
+  const preliminaryDoc: CsvParsedDocument | null = useMemo(() => {
+    if (!rawCsvText || filenameError) return null;
+    return buildCsvPreview(rawCsvText, new Map(), conflictPolicy, detectedGameName);
+  }, [rawCsvText, filenameError, conflictPolicy, detectedGameName]);
+
+  const gameGroups = preliminaryDoc?.gameGroups ?? [];
+
   const matchedExistingGame = useMemo(() => {
-    if (!detectedGameName || filenameError) return null;
+    if (!detectedGameName || filenameError || gameColumnPresent) return null;
     return findGameByNormalizedName(games, detectedGameName);
-  }, [games, detectedGameName, filenameError]);
+  }, [games, detectedGameName, filenameError, gameColumnPresent]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -101,7 +115,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
       setDetectedGameName('');
       setFilenameError(null);
       setRawCsvText('');
-      setTargetGameAccounts([]);
+      setTargetAccountsByGame(new Map());
       setConflictPolicy('skip');
       setConfirmUpdateExisting(false);
       setAllowSlotOverwrite(false);
@@ -112,9 +126,11 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
     }
   }, [isOpen]);
 
+  const gameGroupsKey = gameGroups.map((g) => g.gameName).join('|');
+
   useEffect(() => {
-    if (!isOpen || !matchedExistingGame || !isSupabaseReady) {
-      setTargetGameAccounts([]);
+    if (!isOpen || !isSupabaseReady || gameGroups.length === 0) {
+      setTargetAccountsByGame(new Map());
       return;
     }
 
@@ -122,11 +138,17 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
     async function loadExistingAccounts() {
       setIsLoadingTarget(true);
       try {
-        const list = await getAccountsForGame(matchedExistingGame!.id);
-        if (active) setTargetGameAccounts(list);
+        const entries = await Promise.all(
+          gameGroups.map(async (group) => {
+            const existing = findGameByNormalizedName(games, group.gameName);
+            const list = existing ? await getAccountsForGame(existing.id) : [];
+            return [group.gameName, list] as const;
+          })
+        );
+        if (active) setTargetAccountsByGame(new Map(entries));
       } catch (err) {
         if (active) {
-          setTargetGameAccounts([]);
+          setTargetAccountsByGame(new Map());
           setImportError(
             err instanceof Error
               ? err.message
@@ -142,12 +164,19 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
     return () => {
       active = false;
     };
-  }, [isOpen, matchedExistingGame, isSupabaseReady, getAccountsForGame]);
+    // gameGroupsKey captures group identity; games/getAccountsForGame are stable enough here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isSupabaseReady, gameGroupsKey]);
 
   const parsedDoc: CsvParsedDocument | null = useMemo(() => {
     if (!rawCsvText || filenameError) return null;
-    return buildCsvPreview(rawCsvText, targetGameAccounts, conflictPolicy);
-  }, [rawCsvText, filenameError, targetGameAccounts, conflictPolicy]);
+    return buildCsvPreview(
+      rawCsvText,
+      targetAccountsByGame,
+      conflictPolicy,
+      detectedGameName
+    );
+  }, [rawCsvText, filenameError, targetAccountsByGame, conflictPolicy, detectedGameName]);
 
   useEffect(() => {
     setPreviewPage(1);
@@ -175,23 +204,26 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
     }
 
     const extractedName = extractGameNameFromFilename(file.name);
-    const nameValidation = validateGameName(extractedName);
     setFileName(file.name);
     setDetectedGameName(extractedName);
 
-    if (nameValidation) {
-      setFilenameError(
-        t('Invalid game name detected from "{fileName}": {error}', {
-          fileName: file.name,
-          error: nameValidation,
-        })
-      );
-      setRawCsvText('');
-      return;
-    }
-
     try {
       const text = await file.text();
+      // Package files carry the game/package in the games_name column, so
+      // the filename does not need to be a valid game name for them.
+      const nameValidation = hasCsvGameColumn(text)
+        ? null
+        : validateGameName(extractedName);
+      if (nameValidation) {
+        setFilenameError(
+          t('Invalid game name detected from "{fileName}": {error}', {
+            fileName: file.name,
+            error: nameValidation,
+          })
+        );
+        setRawCsvText('');
+        return;
+      }
       setRawCsvText(text);
     } catch {
       setImportError(t('Failed to read the selected CSV file.'));
@@ -203,7 +235,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
       !parsedDoc ||
       parsedDoc.headersError ||
       parsedDoc.rows.length === 0 ||
-      !detectedGameName ||
+      (!detectedGameName && !parsedDoc.gameColumnPresent) ||
       filenameError ||
       !isSupabaseReady
     ) {
@@ -247,7 +279,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
             ? 'warning'
             : 'success',
         title: t('CSV import completed ({gameName})', {
-          gameName: summary.game.name,
+          gameName: summary.games.map((g) => g.game.name).join(' + '),
         }),
         description: t(
           '{imported} imported, {assignments} assignments, {skipped} skipped, {rejected} rejected.',
@@ -349,7 +381,32 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   {t('Automatic Filename-to-Game Detection')}
                 </p>
-                {fileName && detectedGameName && !filenameError ? (
+                {fileName && gameColumnPresent && !filenameError ? (
+                  <div className="mt-1 space-y-1 text-xs">
+                    <p className="text-slate-300">
+                      {t('Package file: the games_name column decides the game/package for each row, not the filename.')}
+                    </p>
+                    {gameGroups.map((group) => {
+                      const existing = findGameByNormalizedName(games, group.gameName);
+                      return (
+                        <p key={group.gameName} className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-emerald-300">{group.gameName}</span>
+                          <span className="text-slate-400">
+                            {t('{count} accounts', { count: group.rowCount })}
+                          </span>
+                          <span className={existing ? 'text-sky-300' : 'text-emerald-400'}>
+                            {existing
+                              ? t('Matched existing game ({gameName})', { gameName: existing.name })
+                              : t('New game (will be created automatically on confirmation)')}
+                          </span>
+                        </p>
+                      );
+                    })}
+                    {isLoadingTarget ? (
+                      <p className="text-slate-400">{t(' · checking accounts...')}</p>
+                    ) : null}
+                  </div>
+                ) : fileName && detectedGameName && !filenameError ? (
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono text-slate-300">{fileName}</span>
                     <span className="inline-block text-slate-500 rtl:rotate-180">→</span>
@@ -375,7 +432,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                   </div>
                 ) : (
                   <p className="mt-1 text-xs text-slate-400">
-                    {t('Upload a 9-column UTF-8 CSV file named after its game (for example:')}{' '}
+                    {t('Upload a 9-column UTF-8 CSV file named after its game, or a package file with a games_name column (for example:')}{' '}
                     <span className="font-mono text-slate-300">FC27.csv</span>,{' '}
                     <span className="font-mono text-slate-300">GTA VI.csv</span>,{' '}
                     <span className="font-mono text-slate-300">PES19.csv</span>).
@@ -440,11 +497,16 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
 
               {fileName && parsedDoc && !filenameError ? (
                 <p className="mt-3 font-mono text-xs text-emerald-300 tabular-nums">
-                  {t('{fileName} · Detected game: {gameName} · {count} data rows', {
-                    fileName,
-                    gameName: detectedGameName,
-                    count: parsedDoc.summary.totalRows,
-                  })}
+                  {parsedDoc.gameColumnPresent
+                    ? t('{fileName} · {count} data rows · games/packages from the games_name column', {
+                        fileName,
+                        count: parsedDoc.summary.totalRows,
+                      })
+                    : t('{fileName} · Detected game: {gameName} · {count} data rows', {
+                        fileName,
+                        gameName: detectedGameName,
+                        count: parsedDoc.summary.totalRows,
+                      })}
                 </p>
               ) : null}
             </div>
@@ -512,10 +574,10 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                       <strong>{parsedDoc.summary.willUpdateCount}</strong>{' '}
                       {parsedDoc.summary.willUpdateCount === 1
                         ? t('existing account in {gameName}.', {
-                            gameName: matchedExistingGame?.name ?? detectedGameName,
+                            gameName: gameColumnPresent ? gameGroups.map((g) => g.gameName).join(' + ') : matchedExistingGame?.name ?? detectedGameName,
                           })
                         : t('existing accounts in {gameName}.', {
-                            gameName: matchedExistingGame?.name ?? detectedGameName,
+                            gameName: gameColumnPresent ? gameGroups.map((g) => g.gameName).join(' + ') : matchedExistingGame?.name ?? detectedGameName,
                           })}
                     </span>
                   </label>
@@ -630,6 +692,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                     <thead>
                       <tr className="border-b border-[#1F2530] bg-[#11141A] text-slate-400">
                         <th className="px-3.5 py-2.5">{t('Row #')}</th>
+                        <th className="px-3.5 py-2.5">{t('Game / Package')}</th>
                         <th className="px-3.5 py-2.5">{t('Email')}</th>
                         <th className="px-3 py-2.5 text-end">{t('Slots')}</th>
                         <th className="px-3.5 py-2.5">{t('Customer Names')}</th>
@@ -690,6 +753,9 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                             <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-400">
                               {row.rowNumber}
                             </td>
+                            <td className="px-3.5 py-2.5 font-medium text-emerald-300 whitespace-nowrap">
+                              {row.gameName || '—'}
+                            </td>
                             <td className="px-3.5 py-2.5 font-mono text-slate-200 whitespace-nowrap">
                               {row.email || '—'}
                             </td>
@@ -735,7 +801,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                   {t(
                     'Encrypting credentials & importing {gameName} batch {batch} of {totalBatches}...',
                     {
-                      gameName: detectedGameName,
+                      gameName: gameColumnPresent ? gameGroups.map((g) => g.gameName).join(' + ') : detectedGameName,
                       batch: progress.batchIndex,
                       totalBatches: progress.totalBatches,
                     }
@@ -765,11 +831,13 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                   <div>
                     <h3 className="font-display text-base font-semibold text-slate-100">
                       {t('CSV Import Summary — {gameName}', {
-                        gameName: importSummary.game.name,
+                        gameName: importSummary.games
+                          .map((g) => g.game.name)
+                          .join(' + '),
                       })}
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-400">
-                      {importSummary.gameCreated
+                      {importSummary.games.some((g) => g.gameCreated)
                         ? t('New game created automatically in Supabase.')
                         : t('Imported into existing game in Supabase.')}{' '}
                       {t('Temporary CSV credentials cleared from browser memory; audit trail updated.')}
@@ -931,7 +999,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                   isImporting ||
                   isLoadingTarget ||
                   Boolean(filenameError) ||
-                  !detectedGameName ||
+                  (!detectedGameName && !gameColumnPresent) ||
                   !parsedDoc ||
                   Boolean(parsedDoc.headersError) ||
                   parsedDoc.rows.length === 0 ||
@@ -945,11 +1013,17 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
                   ? t('Importing...')
                   : actionableCount === 1
                   ? t('Confirm & Import to {gameName} ({count} Row)', {
-                      gameName: detectedGameName || t('Game'),
+                      gameName:
+                        (gameColumnPresent
+                          ? gameGroups.map((g) => g.gameName).join(' + ')
+                          : detectedGameName) || t('Game'),
                       count: actionableCount,
                     })
                   : t('Confirm & Import to {gameName} ({count} Rows)', {
-                      gameName: detectedGameName || t('Game'),
+                      gameName:
+                        (gameColumnPresent
+                          ? gameGroups.map((g) => g.gameName).join(' + ')
+                          : detectedGameName) || t('Game'),
                       count: actionableCount,
                     })}
               </button>

@@ -15,6 +15,20 @@ export const CSV_REQUIRED_HEADERS = [
 
 export type CsvColumnHeader = (typeof CSV_REQUIRED_HEADERS)[number];
 
+/** Optional column: when present, its value is the game/package name for that row. */
+export const CSV_GAME_HEADERS = ['games_name', 'game'] as const;
+
+/** Accepted spellings for required headers (package sheets may use these). */
+export const CSV_HEADER_ALIASES: Partial<Record<CsvColumnHeader, string[]>> = {
+  ps5_secondary_account_name: ['ps5_secondry_account_name'],
+  ps4_secondary_account_name: ['ps4_secondry_account_name'],
+};
+
+export interface CsvGameGroup {
+  gameName: string;
+  rowCount: number;
+}
+
 export type CsvAccountRow = Record<CsvColumnHeader, string>;
 
 export type CsvConflictPolicy = 'skip' | 'update' | 'error';
@@ -38,6 +52,8 @@ export interface CsvDuplicateCustomerWarning {
 
 export interface CsvRowPreview {
   rowNumber: number;
+  /** Target game/package for this row: games_name/game column if present, else filename. */
+  gameName: string;
   data: CsvAccountRow;
   email: string;
   occupiedSlotsCount: number;
@@ -68,6 +84,10 @@ export interface CsvValidationSummary {
 
 export interface CsvParsedDocument {
   headersError: string | null;
+  /** True when the file has a games_name/game column that overrides the filename. */
+  gameColumnPresent: boolean;
+  /** Distinct target games/packages in the file with their row counts. */
+  gameGroups: CsvGameGroup[];
   rows: CsvRowPreview[];
   summary: CsvValidationSummary;
 }
@@ -84,6 +104,8 @@ export interface CsvRowImportResult {
 export interface CsvImportSummary {
   game: Game;
   gameCreated: boolean;
+  /** Every game/package touched by the import (one entry for normal files). */
+  games: Array<{ game: Game; gameCreated: boolean; rowCount: number }>;
   totalProcessed: number;
   importedCount: number;
   updatedCount: number;

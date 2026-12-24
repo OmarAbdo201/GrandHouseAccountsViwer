@@ -1,6 +1,8 @@
 import { ACCOUNT_SLOTS } from '../config/slots.config';
 import { translateStored as tr } from '../i18n/language';
 import {
+  CSV_GAME_HEADERS,
+  CSV_HEADER_ALIASES,
   CSV_REQUIRED_HEADERS,
   CsvAccountRow,
   CsvColumnHeader,
@@ -13,7 +15,7 @@ import {
   GamingAccountWithMeta,
 } from '../types';
 import { cleanCustomerDisplayName, normalizeCustomerName } from './slotMapper';
-import { isValidEmail, normalizeGameName } from './validators';
+import { isValidEmail, normalizeGameName, validateGameName } from './validators';
 
 /**
  * Extracts and normalizes the target game name from an uploaded CSV filename.
@@ -26,6 +28,13 @@ export function extractGameNameFromFilename(filename: string): string {
   const baseName = (filename.split(/[/\\]/).pop() ?? filename).trim();
   const withoutExtension = baseName.replace(/\.csv$/i, '');
   return normalizeGameName(withoutExtension);
+}
+
+/** True when the CSV header row has a games_name/game column (package files). */
+export function hasCsvGameColumn(rawCsvText: string): boolean {
+  const firstLine = rawCsvText.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
+  const headers = parseCsvMatrix(firstLine)[0]?.map((h) => h.trim().toLowerCase()) ?? [];
+  return CSV_GAME_HEADERS.some((h) => headers.includes(h));
 }
 
 /**
@@ -95,14 +104,17 @@ export function parseCsvMatrix(rawInput: string): string[][] {
 
 export function buildCsvPreview(
   rawCsvText: string,
-  existingGameAccounts: GamingAccountWithMeta[],
-  conflictPolicy: CsvConflictPolicy
+  existingAccountsByGame: Map<string, GamingAccountWithMeta[]>,
+  conflictPolicy: CsvConflictPolicy,
+  fallbackGameName = ''
 ): CsvParsedDocument {
   const matrix = parseCsvMatrix(rawCsvText);
 
   if (matrix.length === 0) {
     return {
       headersError: tr('The uploaded CSV file is empty.'),
+      gameColumnPresent: false,
+      gameGroups: [],
       rows: [],
       summary: {
         totalRows: 0,
@@ -125,11 +137,22 @@ export function buildCsvPreview(
   const headerIndexMap = new Map<CsvColumnHeader, number>();
 
   for (const required of CSV_REQUIRED_HEADERS) {
-    const idx = rawHeaders.indexOf(required);
+    let idx = rawHeaders.indexOf(required);
+    if (idx === -1) {
+      for (const alias of CSV_HEADER_ALIASES[required] ?? []) {
+        idx = rawHeaders.indexOf(alias);
+        if (idx !== -1) break;
+      }
+    }
     if (idx !== -1) {
       headerIndexMap.set(required, idx);
     }
   }
+
+  const gameHeaderIndex = CSV_GAME_HEADERS.map((h) => rawHeaders.indexOf(h)).find(
+    (idx) => idx !== -1
+  );
+  const gameColumnPresent = gameHeaderIndex !== undefined;
 
   const missingHeaders = CSV_REQUIRED_HEADERS.filter((h) => !headerIndexMap.has(h));
   if (missingHeaders.length > 0) {
@@ -137,6 +160,8 @@ export function buildCsvPreview(
       headersError: tr('Missing required CSV columns: {columns}', {
         columns: missingHeaders.join(', '),
       }),
+      gameColumnPresent,
+      gameGroups: [],
       rows: [],
       summary: {
         totalRows: 0,
@@ -155,9 +180,14 @@ export function buildCsvPreview(
     };
   }
 
-  const existingByEmail = new Map<string, GamingAccountWithMeta>();
-  for (const acc of existingGameAccounts) {
-    existingByEmail.set(acc.email.trim().toLowerCase(), acc);
+  const existingByGameAndEmail = new Map<string, GamingAccountWithMeta>();
+  for (const [gameName, accounts] of existingAccountsByGame) {
+    for (const acc of accounts) {
+      existingByGameAndEmail.set(
+        `${normalizeGameName(gameName).toLowerCase()}|${acc.email.trim().toLowerCase()}`,
+        acc
+      );
+    }
   }
 
   const seenCsvEmails = new Set<string>();
@@ -198,6 +228,23 @@ export function buildCsvPreview(
       const idx = headerIndexMap.get(col);
       return idx !== undefined && idx < rawRow.length ? rawRow[idx] : '';
     };
+
+    // Package files: the games_name/game value is the game/package name
+    // exactly as written (never split on '+' or any other separator).
+    // Normal files: the filename game applies to every row.
+    const gameName = gameColumnPresent
+      ? normalizeGameName(rawRow[gameHeaderIndex!] ?? '')
+      : normalizeGameName(fallbackGameName);
+    if (!gameName) {
+      errors.push(
+        gameColumnPresent
+          ? tr('Game/package name (games_name) is required for this row')
+          : tr('Game name could not be detected from the filename')
+      );
+    } else {
+      const gameNameError = validateGameName(gameName);
+      if (gameNameError) errors.push(gameNameError);
+    }
 
     const email = getCol('email').trim().toLowerCase();
     const password = getCol('password');
@@ -280,12 +327,15 @@ export function buildCsvPreview(
       }
     }
 
-    const isDuplicateInCsv = Boolean(email && seenCsvEmails.has(email));
+    const duplicateKey = `${gameName.toLowerCase()}|${email}`;
+    const isDuplicateInCsv = Boolean(email && seenCsvEmails.has(duplicateKey));
     if (email) {
-      seenCsvEmails.add(email);
+      seenCsvEmails.add(duplicateKey);
     }
 
-    const existingAccount = email ? existingByEmail.get(email) : undefined;
+    const existingAccount = email
+      ? existingByGameAndEmail.get(duplicateKey)
+      : undefined;
     const isDuplicateInGame = Boolean(existingAccount);
 
     if (isDuplicateInCsv) {
@@ -355,6 +405,7 @@ export function buildCsvPreview(
 
     rows.push({
       rowNumber,
+      gameName,
       data: rowData,
       email,
       occupiedSlotsCount: customerNames.length,
@@ -380,8 +431,23 @@ export function buildCsvPreview(
       rowNumbers: info.rowNumbers,
     }));
 
+  const gameGroupsMap = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.gameName) continue;
+    const key = row.gameName.toLowerCase();
+    const existingKey = [...gameGroupsMap.keys()].find(
+      (k) => k.toLowerCase() === key
+    );
+    gameGroupsMap.set(existingKey ?? row.gameName, (gameGroupsMap.get(existingKey ?? row.gameName) ?? 0) + 1);
+  }
+
   return {
     headersError: null,
+    gameColumnPresent,
+    gameGroups: [...gameGroupsMap.entries()].map(([gameName, rowCount]) => ({
+      gameName,
+      rowCount,
+    })),
     rows,
     summary: {
       totalRows: rows.length,
