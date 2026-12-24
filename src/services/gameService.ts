@@ -243,3 +243,103 @@ export async function fetchAccountsByGame(
     return computeAccountMeta(account, slotAssignments);
   });
 }
+
+// --- Update 14: rename & merge games/packages (migration 011 RPCs) ---
+
+function mapGameAdminError(error: { code?: string; message?: string }): Error {
+  const message = error.message ?? '';
+  if (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    /rename_game|merge_games/.test(message) &&
+      /not find|does not exist|schema cache/i.test(message)
+  ) {
+    return new Error(
+      tr(
+        'This feature needs migration 011. Run supabase/migrations/011_rename_merge_games.sql in the Supabase SQL Editor first, then try again.'
+      )
+    );
+  }
+  if (message.startsWith('GAME_NAME_EXISTS:')) {
+    return new Error(
+      tr('A game/package named "{name}" already exists. Merge into it instead.', {
+        name: message.slice('GAME_NAME_EXISTS:'.length),
+      })
+    );
+  }
+  if (message.startsWith('MERGE_EMAIL_CONFLICT:')) {
+    return new Error(
+      tr(
+        'Merge stopped: {count} account email(s) exist in both packages. Nothing was changed. Remove or rename the duplicate account first.',
+        { count: message.slice('MERGE_EMAIL_CONFLICT:'.length) }
+      )
+    );
+  }
+  return new Error(message || tr('Could not save. Try again.'));
+}
+
+export async function renameGame(gameId: string, newName: string): Promise<Game> {
+  const cleanName = normalizeGameName(newName);
+  if (cleanName.length < 2 || cleanName.length > 120) {
+    throw new Error(tr('Game name must be between 2 and 120 characters.'));
+  }
+  const client = assertSupabaseReady();
+  const { data, error } = await client.rpc('rename_game', {
+    p_game_id: gameId,
+    p_new_name: cleanName,
+  });
+  if (error || !data) throw mapGameAdminError(error ?? {});
+  const payload = data as { id: string; name: string; slug: string; created_at: string };
+  return { id: payload.id, name: payload.name, slug: payload.slug, createdAt: payload.created_at };
+}
+
+export interface MergeGamesResult {
+  sourceName: string;
+  targetId: string;
+  targetName: string;
+  movedAccounts: number;
+  movedHistory: number;
+}
+
+export async function mergeGames(
+  sourceId: string,
+  targetId: string
+): Promise<MergeGamesResult> {
+  const client = assertSupabaseReady();
+  const { data, error } = await client.rpc('merge_games', {
+    p_source_id: sourceId,
+    p_target_id: targetId,
+  });
+  if (error || !data) throw mapGameAdminError(error ?? {});
+  const payload = data as {
+    source_name: string;
+    target_id: string;
+    target_name: string;
+    moved_accounts: number;
+    moved_history: number;
+  };
+  return {
+    sourceName: payload.source_name,
+    targetId: payload.target_id,
+    targetName: payload.target_name,
+    movedAccounts: payload.moved_accounts,
+    movedHistory: payload.moved_history,
+  };
+}
+
+export async function fetchGameAccountCounts(
+  games: Game[]
+): Promise<Record<string, number>> {
+  const client = assertSupabaseReady();
+  const entries = await Promise.all(
+    games.map(async (game) => {
+      const { count, error } = await client
+        .from('gaming_accounts')
+        .select('id', { count: 'exact', head: true })
+        .eq('game_id', game.id);
+      if (error) throw new Error(error.message);
+      return [game.id, count ?? 0] as const;
+    })
+  );
+  return Object.fromEntries(entries);
+}

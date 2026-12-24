@@ -28,6 +28,8 @@ import {
   fetchAccountsByGame,
   fetchGames,
   findGameByNormalizedName,
+  mergeGames as mergeGamesRpc,
+  renameGame as renameGameRpc,
 } from '../services/gameService';
 import {
   AccountFormInput,
@@ -96,6 +98,8 @@ interface AccountsContextValue {
     platform: PlayStationPlatform,
     accountType: AccountSlotType
   ) => Promise<void>;
+  renameGame: (gameId: string, newName: string) => Promise<Game>;
+  mergeGames: (sourceId: string, targetId: string) => Promise<void>;
 }
 
 const AccountsContext = createContext<AccountsContextValue | undefined>(undefined);
@@ -435,6 +439,33 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
   );
 
+  const renameGame = useCallback(
+    async (gameId: string, newName: string): Promise<Game> => {
+      const renamed = await renameGameRpc(gameId, newName);
+      const refreshedGames = await fetchGames();
+      setGames(refreshedGames);
+      await refreshCustomersAndHistory(refreshedGames);
+      return renamed;
+    },
+    [refreshCustomersAndHistory]
+  );
+
+  const mergeGames = useCallback(
+    async (sourceId: string, targetId: string): Promise<void> => {
+      await mergeGamesRpc(sourceId, targetId);
+      const refreshedGames = await fetchGames();
+      setGames(refreshedGames);
+      const nextActiveId =
+        activeGameId === sourceId ? targetId : activeGameId;
+      if (nextActiveId) {
+        setActiveGameIdState(nextActiveId);
+        await loadAccountsForGame(nextActiveId);
+      }
+      await refreshCustomersAndHistory(refreshedGames);
+    },
+    [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
+  );
+
   const activeGame = games.find((g) => g.id === activeGameId) ?? null;
 
   return (
@@ -468,6 +499,8 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         deleteInactiveCustomers,
         updateCustomer,
         cancelSlotReservation,
+        renameGame,
+        mergeGames,
       }}
     >
       {children}
