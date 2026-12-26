@@ -14,6 +14,7 @@ import {
 import { useAccountsContext } from '../../context/AccountsContext';
 import { usePreferences } from '../../context/PreferencesContext';
 import { supabase } from '../../lib/supabase';
+import { groupGames } from '../../utils/gameClassification';
 
 interface SidebarProps {
   isOpenMobile: boolean;
@@ -85,33 +86,44 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
           );
         })}
 
-        {/* Quick Game Sheet Selector */}
-        <div className="pt-6">
-          <p className="px-3 pb-2 text-xs font-medium text-slate-500">{t('Game Sheets')}</p>
-          <div className="space-y-1">
-            {games.map((game) => {
-              const isSelected = game.id === activeGameId;
-              return (
-                <button
-                  key={game.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveGameId(game.id);
-                    onCloseMobile();
-                  }}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-sm transition-colors ${
-                    isSelected
-                      ? 'bg-emerald-500/10 text-emerald-300 font-medium'
-                      : 'text-slate-400 hover:bg-[#131720] hover:text-slate-200'
-                  }`}
-                >
-                  <span className="truncate">{game.name}</span>
-                  <span className="font-mono text-xs text-slate-500">{game.slug}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Quick Game / Package Selector */}
+        {(() => {
+          const grouped = groupGames(games);
+          const sections = [
+            { label: 'Games', items: grouped.games },
+            { label: 'Packages', items: grouped.packages },
+          ].filter((s) => s.items.length > 0);
+          return sections.map((section) => (
+            <div key={section.label} className="pt-6">
+              <p className="px-3 pb-2 text-xs font-medium text-slate-500">
+                {t(section.label)}
+              </p>
+              <div className="space-y-1">
+                {section.items.map((game) => {
+                  const isSelected = game.id === activeGameId;
+                  return (
+                    <button
+                      key={game.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveGameId(game.id);
+                        onCloseMobile();
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-sm transition-colors ${
+                        isSelected
+                          ? 'bg-emerald-500/10 text-emerald-300 font-medium'
+                          : 'text-slate-400 hover:bg-[#131720] hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="truncate">{game.name}</span>
+                      <span className="font-mono text-xs text-slate-500">{game.slug}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ));
+        })()}
       </nav>
 
       {/* Footer: sign out of Supabase Auth */}

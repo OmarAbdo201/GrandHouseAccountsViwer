@@ -189,7 +189,7 @@ export function ManageAccountsPage() {
         games={games}
         activeGameId={activeGameId}
         onSelectGame={setActiveGameId}
-        onAddGame={(name) => addGame({ name }).then(() => undefined)}
+        onAddGame={(name, isPackage) => addGame({ name, isPackage }).then(() => undefined)}
         isLoading={isLoadingGames}
       />
 

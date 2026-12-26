@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { computeAccountMeta, getSlotKey } from '../utils/slotMapper';
 import { normalizeGameName, toGameSlug, validateGameName } from '../utils/validators';
+import { effectiveIsPackage, isPackageName } from '../utils/gameClassification';
 
 interface SupabaseCustomerJoin {
   id: string;
@@ -64,24 +65,54 @@ export function findGameByNormalizedName(
   );
 }
 
-export async function fetchGames(): Promise<Game[]> {
-  const client = assertSupabaseReady();
+interface GameRow {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+  is_package?: boolean | null;
+}
 
-  const { data, error } = await client
-    .from('games')
-    .select('id, name, slug, created_at')
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return (data ?? []).map((row) => ({
+function mapGameRow(row: GameRow): Game {
+  return {
     id: row.id,
     name: row.name,
     slug: row.slug,
     createdAt: row.created_at,
-  }));
+    isPackage: effectiveIsPackage(row.name, row.is_package),
+    isPackageManual: row.is_package !== null && row.is_package !== undefined,
+  };
+}
+
+function isMissingPackageColumn(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /is_package/.test(error.message ?? '')
+  );
+}
+
+export async function fetchGames(): Promise<Game[]> {
+  const client = assertSupabaseReady();
+
+  const withKind = await client
+    .from('games')
+    .select('id, name, slug, created_at, is_package')
+    .order('created_at', { ascending: true });
+
+  if (!withKind.error) {
+    return ((withKind.data ?? []) as GameRow[]).map(mapGameRow);
+  }
+  if (!isMissingPackageColumn(withKind.error)) {
+    throw new Error(withKind.error.message);
+  }
+  // Migration 012 not run yet: classify by '+' in the name, keep app working.
+  const { data, error } = await client
+    .from('games')
+    .select('id, name, slug, created_at')
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as GameRow[]).map(mapGameRow);
 }
 
 export async function createGame(
@@ -110,22 +141,32 @@ export async function createGame(
 
   const client = assertSupabaseReady();
 
-  const { data, error } = await client
+  const insertRow: Record<string, unknown> = { name: cleanName, slug };
+  if (input.isPackage !== undefined) insertRow.is_package = input.isPackage;
+  let { data, error } = await client
     .from('games')
-    .insert({ name: cleanName, slug })
-    .select('id, name, slug, created_at')
+    .insert(insertRow)
+    .select('id, name, slug, created_at, is_package')
     .single();
 
-  if (error) {
-    throw new Error(error.message);
+  if (error && isMissingPackageColumn(error)) {
+    const retry = await client
+      .from('games')
+      .insert({ name: cleanName, slug })
+      .select('id, name, slug, created_at')
+      .single();
+    data = retry.data as typeof data;
+    error = retry.error;
   }
-
-  return {
-    id: data.id,
-    name: data.name,
-    slug: data.slug,
-    createdAt: data.created_at,
-  };
+  if (error || !data) {
+    throw new Error(error?.message ?? tr('Could not save. Try again.'));
+  }
+  const game = mapGameRow(data as GameRow);
+  if (input.isPackage !== undefined) {
+    game.isPackage = input.isPackage;
+    game.isPackageManual = true;
+  }
+  return game;
 }
 
 export async function resolveOrCreateGameInSupabase(
@@ -156,12 +197,7 @@ export async function resolveOrCreateGameInSupabase(
   };
 
   return {
-    game: {
-      id: payload.id,
-      name: payload.name,
-      slug: payload.slug,
-      createdAt: payload.created_at,
-    },
+    game: mapGameRow(payload),
     created: Boolean(payload.created),
   };
 }
@@ -289,8 +325,7 @@ export async function renameGame(gameId: string, newName: string): Promise<Game>
     p_new_name: cleanName,
   });
   if (error || !data) throw mapGameAdminError(error ?? {});
-  const payload = data as { id: string; name: string; slug: string; created_at: string };
-  return { id: payload.id, name: payload.name, slug: payload.slug, createdAt: payload.created_at };
+  return mapGameRow(data as GameRow);
 }
 
 export interface MergeGamesResult {
@@ -343,3 +378,46 @@ export async function fetchGameAccountCounts(
   );
   return Object.fromEntries(entries);
 }
+
+// --- Update 15: games vs packages (migration 012) ---
+
+export async function setGamePackage(
+  gameId: string,
+  isPackage: boolean
+): Promise<void> {
+  const client = assertSupabaseReady();
+  const { data, error } = await client
+    .from('games')
+    .update({ is_package: isPackage })
+    .eq('id', gameId)
+    .select('id');
+  if (error) {
+    if (isMissingPackageColumn(error)) {
+      throw new Error(
+        tr(
+          'This feature needs migration 012. Run supabase/migrations/012_game_package_kind.sql in the Supabase SQL Editor first, then try again.'
+        )
+      );
+    }
+    throw new Error(error.message);
+  }
+  if (!data || data.length === 0) {
+    throw new Error(tr('Could not save. Try again.'));
+  }
+}
+
+// Package-file import: mark as package only when no manual choice is stored,
+// so a manual move to Games is never overridden by a later import.
+export async function markGameAsPackageIfAuto(gameId: string): Promise<void> {
+  const client = assertSupabaseReady();
+  const { error } = await client
+    .from('games')
+    .update({ is_package: true })
+    .eq('id', gameId)
+    .is('is_package', null);
+  if (error && !isMissingPackageColumn(error)) {
+    throw new Error(error.message);
+  }
+}
+
+export { isPackageName };

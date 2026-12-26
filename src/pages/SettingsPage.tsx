@@ -3,6 +3,7 @@ import { CheckCircle2, Gamepad2, Lock, Merge, Pencil, Server } from 'lucide-reac
 import { useAccountsContext } from '../context/AccountsContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { fetchGameAccountCounts } from '../services/gameService';
+import { groupGames } from '../utils/gameClassification';
 import type { Game } from '../types';
 
 export function SettingsPage() {
@@ -98,7 +99,7 @@ export function SettingsPage() {
 
 function GamesManagementSection() {
   const { t } = usePreferences();
-  const { games, renameGame, mergeGames } = useAccountsContext();
+  const { games, renameGame, mergeGames, setGamePackage } = useAccountsContext();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -182,6 +183,24 @@ function GamesManagementSection() {
     }
   };
 
+  const submitMove = async (game: Game) => {
+    setBusy(true);
+    setErrorText(null);
+    try {
+      await setGamePackage(game.id, !game.isPackage);
+      setMessage(
+        t('Moved "{name}" to {section}.', {
+          name: game.name,
+          section: t(game.isPackage ? 'Games' : 'Packages'),
+        })
+      );
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : t('Could not save. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-[#222834] bg-[#11141A] p-5">
       <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-100">
@@ -205,8 +224,16 @@ function GamesManagementSection() {
         </div>
       ) : null}
 
-      <ul className="mt-4 divide-y divide-[#1F2530]">
-        {games.map((game) => (
+      {[
+        { label: 'Games', items: groupGames(games).games },
+        { label: 'Packages', items: groupGames(games).packages },
+      ]
+        .filter((s) => s.items.length > 0)
+        .map((section) => (
+          <div key={section.label} className="mt-4">
+            <h3 className="text-xs font-semibold text-slate-400">{t(section.label)}</h3>
+            <ul className="divide-y divide-[#1F2530]">
+              {section.items.map((game) => (
           <li key={game.id} className="py-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-100" dir="auto">
@@ -231,6 +258,14 @@ function GamesManagementSection() {
               >
                 <Merge className="h-3.5 w-3.5" />
                 {t('Merge')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => submitMove(game)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#2A3140] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-[#1A1F29] disabled:opacity-40"
+              >
+                {game.isPackage ? t('Move to Games') : t('Move to Packages')}
               </button>
             </div>
 
@@ -317,8 +352,10 @@ function GamesManagementSection() {
               </div>
             ) : null}
           </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
     </div>
   );
 }

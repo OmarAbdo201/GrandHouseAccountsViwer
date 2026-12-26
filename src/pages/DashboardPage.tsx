@@ -83,8 +83,8 @@ export function DashboardPage() {
     availabilityFilter,
   });
 
-  async function handleAddGame(name: string) {
-    await addGame({ name });
+  async function handleAddGame(name: string, isPackage: boolean) {
+    await addGame({ name, isPackage });
   }
 
   function handleAssignSlot(

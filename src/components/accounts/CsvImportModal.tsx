@@ -264,6 +264,7 @@ export function CsvImportModal({ isOpen, onClose }: CsvImportModalProps) {
         rows: parsedDoc.rows,
         conflictPolicy,
         allowSlotOverwrite: conflictPolicy === 'update' && allowSlotOverwrite,
+        isPackageFile: parsedDoc.gameColumnPresent,
         onProgress: setProgress,
       });
 

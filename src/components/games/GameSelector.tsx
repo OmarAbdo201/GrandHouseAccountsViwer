@@ -3,12 +3,13 @@ import { Gamepad2, Plus } from 'lucide-react';
 import { usePreferences } from '../../context/PreferencesContext';
 import { Game } from '../../types';
 import { AddGameModal } from './AddGameModal';
+import { groupGames } from '../../utils/gameClassification';
 
 interface GameSelectorProps {
   games: Game[];
   activeGameId: string;
   onSelectGame: (gameId: string) => void;
-  onAddGame: (name: string) => Promise<void>;
+  onAddGame: (name: string, isPackage: boolean) => Promise<void>;
   isLoading?: boolean;
 }
 
@@ -37,26 +38,38 @@ export function GameSelector({
             <div className="h-8 w-20 animate-pulse rounded-lg bg-[#1A202B]" />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t('Games')}>
-            {games.map((game) => {
-              const isActive = game.id === activeGameId;
-              return (
-                <button
-                  key={game.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => onSelectGame(game.id)}
-                  className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/40'
-                      : 'border border-transparent text-slate-400 hover:bg-[#1A202B] hover:text-slate-100'
-                  }`}
-                >
-                  {game.name}
-                </button>
-              );
-            })}
+          <div className="flex flex-col gap-2" role="tablist" aria-label={t('Games')}>
+            {[
+              { label: 'Games', items: groupGames(games).games },
+              { label: 'Packages', items: groupGames(games).packages },
+            ]
+              .filter((s) => s.items.length > 0)
+              .map((section) => (
+                <div key={section.label} className="flex flex-wrap items-center gap-1.5">
+                  <span className="me-1 text-xs font-medium text-slate-500">
+                    {t(section.label)}
+                  </span>
+                  {section.items.map((game) => {
+                    const isActive = game.id === activeGameId;
+                    return (
+                      <button
+                        key={game.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => onSelectGame(game.id)}
+                        className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          isActive
+                            ? 'bg-emerald-600/15 text-emerald-300 border border-emerald-500/40'
+                            : 'border border-transparent text-slate-400 hover:bg-[#1A202B] hover:text-slate-100'
+                        }`}
+                      >
+                        {game.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
           </div>
         )}
       </div>

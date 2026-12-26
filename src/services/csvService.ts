@@ -9,7 +9,7 @@ import {
   CsvSlotConflict,
   Game,
 } from '../types';
-import { resolveOrCreateGameInSupabase } from './gameService';
+import { markGameAsPackageIfAuto, resolveOrCreateGameInSupabase } from './gameService';
 
 const IMPORT_CHUNK_SIZE = 100;
 
@@ -75,6 +75,7 @@ export async function runBulkCsvImportSupabase(params: {
   rows: CsvRowPreview[];
   conflictPolicy: CsvConflictPolicy;
   allowSlotOverwrite: boolean;
+  isPackageFile?: boolean;
   onProgress?: (progress: CsvImportProgress) => void;
 }): Promise<CsvImportSummary> {
   if (!isSupabaseConfigured || !supabase) {
@@ -89,6 +90,7 @@ export async function runBulkCsvImportSupabase(params: {
     rows,
     conflictPolicy,
     allowSlotOverwrite,
+    isPackageFile,
     onProgress,
   } = params;
 
@@ -159,6 +161,12 @@ export async function runBulkCsvImportSupabase(params: {
       existingGame.name.trim().toLowerCase() === groupGameName.trim().toLowerCase()
         ? { game: existingGame, created: false }
         : await resolveOrCreateGameInSupabase(groupGameName);
+    // A package file (games_name column) is a package even without '+' in
+    // the name, unless the user manually classified it as a game before.
+    if (isPackageFile) {
+      await markGameAsPackageIfAuto(resolved.game.id);
+      if (!resolved.game.isPackageManual) resolved.game.isPackage = true;
+    }
     importedGames.push({
       game: resolved.game,
       gameCreated: resolved.created,

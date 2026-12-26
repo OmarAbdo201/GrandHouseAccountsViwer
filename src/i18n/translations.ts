@@ -478,4 +478,10 @@ export const AR_TRANSLATIONS: Record<string, string> = {
   "Merge stopped: {count} account email(s) exist in both packages. Nothing was changed. Remove or rename the duplicate account first.": "الدمج وقف: فيه {count} إيميل حساب موجود في الباكدجين. ما اتغيرش حاجة. احذف الحساب المكرر أو غيّر إيميله الأول.",
   "Game name must be between 2 and 120 characters.": "اسم اللعبة لازم يكون بين حرفين و120 حرف.",
   "This feature needs migration 011. Run supabase/migrations/011_rename_merge_games.sql in the Supabase SQL Editor first, then try again.": "الخاصية دي محتاجة migration 011. شغّل supabase/migrations/011_rename_merge_games.sql في Supabase SQL Editor الأول، وبعدين جرّب تاني.",
+  "Packages": "الباكدجات",
+  "Move to Games": "انقل للألعاب",
+  "Move to Packages": "انقل للباكدجات",
+  "Moved \"{name}\" to {section}.": "اتنقلت \"{name}\" إلى {section}.",
+  "This is a package (shown under Packages, not Games)": "دي باكدج (تظهر تحت الباكدجات، مش الألعاب)",
+  "This feature needs migration 012. Run supabase/migrations/012_game_package_kind.sql in the Supabase SQL Editor first, then try again.": "الخاصية دي محتاجة migration 012. شغّل supabase/migrations/012_game_package_kind.sql في Supabase SQL Editor الأول، وبعدين جرّب تاني.",
 };

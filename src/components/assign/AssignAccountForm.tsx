@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { groupGames } from '../../utils/gameClassification';
 import {
   AlertTriangle,
   Check,
@@ -427,11 +428,20 @@ export function AssignAccountForm({
             }}
             className="mt-1.5 w-full rounded-lg border border-[#262D3A] bg-[#0B0E13] px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
           >
-            {games.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
+            {[
+              { label: 'Games', items: groupGames(games).games },
+              { label: 'Packages', items: groupGames(games).packages },
+            ]
+              .filter((s) => s.items.length > 0)
+              .map((section) => (
+                <optgroup key={section.label} label={t(section.label)}>
+                  {section.items.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
           </select>
         </div>
 

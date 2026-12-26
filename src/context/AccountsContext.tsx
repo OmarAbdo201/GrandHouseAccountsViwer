@@ -30,6 +30,7 @@ import {
   findGameByNormalizedName,
   mergeGames as mergeGamesRpc,
   renameGame as renameGameRpc,
+  setGamePackage as setGamePackageRpc,
 } from '../services/gameService';
 import {
   AccountFormInput,
@@ -84,6 +85,7 @@ interface AccountsContextValue {
     rows: CsvRowPreview[];
     conflictPolicy: CsvConflictPolicy;
     allowSlotOverwrite: boolean;
+    isPackageFile?: boolean;
     onProgress?: (progress: CsvImportProgress) => void;
   }) => Promise<CsvImportSummary>;
   refreshActiveGameAccounts: () => Promise<void>;
@@ -100,6 +102,7 @@ interface AccountsContextValue {
   ) => Promise<void>;
   renameGame: (gameId: string, newName: string) => Promise<Game>;
   mergeGames: (sourceId: string, targetId: string) => Promise<void>;
+  setGamePackage: (gameId: string, isPackage: boolean) => Promise<void>;
 }
 
 const AccountsContext = createContext<AccountsContextValue | undefined>(undefined);
@@ -358,9 +361,10 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
       rows: CsvRowPreview[];
       conflictPolicy: CsvConflictPolicy;
       allowSlotOverwrite: boolean;
+      isPackageFile?: boolean;
       onProgress?: (progress: CsvImportProgress) => void;
     }): Promise<CsvImportSummary> => {
-      const { gameName, rows, conflictPolicy, allowSlotOverwrite, onProgress } = params;
+      const { gameName, rows, conflictPolicy, allowSlotOverwrite, isPackageFile, onProgress } = params;
 
       const latestGames = await fetchGames();
       const existingMatchedGame = findGameByNormalizedName(latestGames, gameName);
@@ -371,6 +375,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         rows,
         conflictPolicy,
         allowSlotOverwrite,
+        isPackageFile,
         onProgress,
       });
 
@@ -466,6 +471,16 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     [activeGameId, loadAccountsForGame, refreshCustomersAndHistory]
   );
 
+  const setGamePackage = useCallback(
+    async (gameId: string, isPackage: boolean): Promise<void> => {
+      await setGamePackageRpc(gameId, isPackage);
+      const refreshedGames = await fetchGames();
+      setGames(refreshedGames);
+      await refreshCustomersAndHistory(refreshedGames);
+    },
+    [refreshCustomersAndHistory]
+  );
+
   const activeGame = games.find((g) => g.id === activeGameId) ?? null;
 
   return (
@@ -501,6 +516,7 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
         cancelSlotReservation,
         renameGame,
         mergeGames,
+        setGamePackage,
       }}
     >
       {children}
